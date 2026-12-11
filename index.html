@@ -887,7 +887,19 @@ $('lbnext').onclick = e => { e.stopPropagation(); stepLb(1); };
 $('lbclose').onclick = e => { e.stopPropagation(); closeLb(); };
 $('lbdl').onclick = e => { e.stopPropagation(); downloadLb(); };
 // Full-size photo or video in its own tab, to come back to later.
-$('lbopen').onclick = e => { e.stopPropagation(); window.open(lb.list[lb.i].full, '_blank', 'noreferrer'); };
+// A playing video pauses here and picks up at the same moment in the new tab
+// (the #t= on the address tells the browser's player where to start).
+$('lbopen').onclick = e => {
+  e.stopPropagation();
+  let url = lb.list[lb.i].full;
+  const v = $('lbstage').querySelector('video');
+  if (v) {
+    v.pause();
+    const t = Math.floor(v.currentTime * 10) / 10;
+    if (t > 0) url += '#t=' + t;
+  }
+  window.open(url, '_blank', 'noreferrer');
+};
 $('lbstage').onclick = e => { if (e.target === e.currentTarget) closeLb(); };
 document.addEventListener('keydown', e => {
   if (!$('lb').classList.contains('on')) return;
