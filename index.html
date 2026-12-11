@@ -980,7 +980,12 @@ if (BOOT.app) {
   $('signform').onsubmit = e => {
     e.preventDefault();
     const c = parseLink($('signlink').value);
-    if (!c) { $('signerr').textContent = 'That doesn\'t look like a Reader link. It should end in /exec?k= and a long code.'; return; }
+    if (!c) {
+      $('signerr').textContent = /\/dev\?/.test($('signlink').value)
+        ? 'That\'s the test link (it has /dev in it). Use the one ending in /exec?k= from showLinks.'
+        : 'That doesn\'t look like a Reader link. It should end in /exec?k= and a long code.';
+      return;
+    }
     $('signerr').textContent = 'Checking…';
     BOOT.api = c.api; BOOT.key = c.key;
     rpc('apiDays', [c.key], () => {
