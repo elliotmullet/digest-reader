@@ -976,7 +976,11 @@ function parseLink(v) {
 }
 
 if (BOOT.app) {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Start the offline helper after the page has settled, so Chrome's install check isn't kept waiting.
+  if ('serviceWorker' in navigator) {
+    const reg = () => setTimeout(() => navigator.serviceWorker.register('sw.js').catch(() => {}), 1500);
+    if (document.readyState === 'complete') reg(); else window.addEventListener('load', reg);
+  }
   $('signform').onsubmit = e => {
     e.preventDefault();
     const c = parseLink($('signlink').value);
