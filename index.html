@@ -88,6 +88,9 @@
   .quote { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
   .quote .head img { width: 24px; height: 24px; }
   .rt { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  #toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 8px 8px 16px;
+    display: flex; gap: 10px; align-items: center; font-size: 14px; z-index: 15; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
   .faces { display: flex; margin: 0 0 8px; }
   .faces img { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card); margin-right: -6px; }
   .text.muted { color: var(--muted); }
@@ -579,11 +582,16 @@ function safeArticle(html) {
   return out;
 }
 
-function renderItem(it) { return it.type === 'article' ? renderArticle(it.data, it) : renderX(it.data, false, it); }
+function renderItem(it) {
+  const c = it.type === 'article' ? renderArticle(it.data, it) : renderX(it.data, false, it);
+  c.dataset.key = it.key;
+  return c;
+}
 
 /* ---------------- day list ---------------- */
 
 function showDays(preloaded) {
+  if (state.view === 'day') place.flush();
   state.day = null; state.view = 'days'; $('q').value = '';
   $('back').hidden = true; $('readtoggle').hidden = true; $('controls').hidden = true; $('savedbtn').hidden = false;
   $('refresh').hidden = false;
@@ -626,6 +634,7 @@ function dayRow(d) {
   const bits = [];
   if (d.x) bits.push(d.x + (d.x > 1 ? ' posts' : ' post') + ' from ' + d.accounts + ' account' + (d.accounts > 1 ? 's' : ''));
   if (d.articles) bits.push(d.articles + ' article' + (d.articles > 1 ? 's' : ''));
+  if (!d.read && (d.place || place.get(d.day))) bits.push('in progress');
   info.appendChild(el('div', 'daymeta', bits.join(' · ')));
   row.appendChild(info);
   row.appendChild(el('span', 'chev', '›'));
@@ -635,7 +644,8 @@ function dayRow(d) {
 
 function setRead(day, read, then) {
   const d = state.days.find(x => x.day === String(day));
-  if (d) d.read = read;
+  if (d) { d.read = read; if (read) d.place = null; }
+  if (read) place.forget(String(day));
   if (state.day === String(day)) paintReadToggle();
   else if (!state.day) redrawDayList();
   call('apiSetRead', [BOOT.key, String(day), read], () => { if (then) then(); });
@@ -661,7 +671,7 @@ function redrawDayList() {
 
 function openDay(day, how) {
   day = String(day);
-  state.day = day; state.view = 'day';
+  state.day = day; state.view = 'day'; state.shownDay = null;
   nav(how === undefined ? 'push' : how, { day: day }, { day: day });
   $('back').hidden = false; $('controls').hidden = false; $('savedbtn').hidden = true; $('refresh').hidden = true;
   $('title').textContent = dayName(day);
@@ -674,6 +684,10 @@ function openDay(day, how) {
     state.items = res.items;
     setStatus('');
     renderDay();
+    state.shownDay = day;
+    const local = place.get(day), remote = res.place;
+    const p = !local ? remote : !remote ? local : (local.at >= remote.at ? local : remote);
+    if (p && place.restore(p)) place.toast();
   });
 }
 
@@ -708,8 +722,8 @@ function groupLabel(it) {
 function mergeReposts(items) {
   const byPost = new Map();
   items.forEach(it => {
-    if (it.type !== 'x') return;
     const id = it.data.id;
+    if (it.type !== 'x' || !id) return;   // no post ID: never merge
     if (!byPost.has(id)) byPost.set(id, []);
     byPost.get(id).push(it);
   });
@@ -825,6 +839,84 @@ function endBar() {
   bar.appendChild(row);
   return bar;
 }
+
+/* ---------------- remember your spot in a day ---------------- */
+
+// The spot is the post at the top of the screen (plus how far into it you are).
+// Saved on this device right away and in your Sheet every few seconds, so
+// another device can pick up there too.
+const place = (() => {
+  let pending = null, timer = null, last = '';
+  const keyFor = day => 'place:' + day;
+  const headerH = () => document.querySelector('header').getBoundingClientRect().height;
+  const cards = () => Array.from(document.querySelectorAll('#view > article[data-key]'));
+
+  function current() {
+    if (state.view !== 'day' || !state.day || state.shownDay !== state.day) return null;   // not drawn yet
+    if (window.scrollY < 40) return { key: '', at: Date.now() };   // at the top: nothing to resume
+    const top = headerH() + 4;
+    const c = cards().find(x => x.getBoundingClientRect().bottom > top + 30);
+    if (!c) return null;
+    return { key: c.dataset.key, off: Math.round(top - c.getBoundingClientRect().top), at: Date.now() };
+  }
+  function get(day) {
+    try { const p = JSON.parse(localStorage.getItem(keyFor(day)) || 'null'); return p && p.key ? p : null; } catch (e) { return null; }
+  }
+  function flush() {
+    if (!pending) return;
+    const p = pending; pending = null; clearTimeout(timer);
+    rpc('apiSetPlace', [BOOT.key, p.day, p.place.key ? p.place : null], null, () => {});
+  }
+  function remember() {
+    const p = current();
+    if (!p) return;
+    if (pending && pending.day !== state.day) flush();   // moved to another day: send the old spot now
+    const sig = p.key + ':' + Math.round((p.off || 0) / 50);
+    if (sig === last) return;
+    last = sig;
+    try { if (p.key) localStorage.setItem(keyFor(state.day), JSON.stringify(p)); else localStorage.removeItem(keyFor(state.day)); } catch (e) {}
+    const d = state.days.find(x => x.day === state.day); if (d) d.place = p.key ? p : null;
+    pending = { day: state.day, place: p };
+    clearTimeout(timer); timer = setTimeout(flush, 4000);
+  }
+  function restore(p) {
+    if (!p || !p.key) return false;
+    const c = document.querySelector('#view > article[data-key="' + CSS.escape(p.key) + '"]');
+    if (!c) return false;
+    window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - headerH() - 4 + (p.off || 0));
+    last = '';
+    return true;
+  }
+  function toast() {
+    const old = $('toast'); if (old) old.remove();
+    const t = el('div'); t.id = 'toast';
+    t.appendChild(el('span', null, 'Picked up where you left off'));
+    const top = el('button', 'pill', 'Start at top');
+    top.onclick = () => { window.scrollTo(0, 0); t.remove(); };
+    t.appendChild(top);
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 6000);
+  }
+  // Changing the order or filter keeps you on the same post when it's still shown.
+  function rerender() {
+    const p = current();
+    renderDay();
+    if (!p || !restore(p)) window.scrollTo(0, 0);
+  }
+  function forget(day) {
+    try { localStorage.removeItem(keyFor(day)); } catch (e) {}
+    if (pending && pending.day === day) { pending = null; clearTimeout(timer); }
+  }
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    setTimeout(() => { ticking = false; remember(); }, 400);
+  }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { remember(); flush(); } });
+  window.addEventListener('pagehide', () => { remember(); flush(); });
+  return { get, restore, toast, rerender, forget, flush };
+})();
 
 /* ---------------- saved and search ---------------- */
 
@@ -1007,10 +1099,10 @@ $('readtoggle').onclick = () => {
   if (d) setRead(d.day, !d.read);
 };
 document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
-  state.mode = b.dataset.m; store.set('mode2', state.mode); renderDay(); window.scrollTo(0, 0);
+  state.mode = b.dataset.m; store.set('mode2', state.mode); place.rerender();
 });
 document.querySelectorAll('#types button').forEach(b => b.onclick = () => {
-  state.type = b.dataset.t; store.set('type', state.type); renderDay(); window.scrollTo(0, 0);
+  state.type = b.dataset.t; store.set('type', state.type); place.rerender();
 });
 $('lookup').onsubmit = e => {
   e.preventDefault();
