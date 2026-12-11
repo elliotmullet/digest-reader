@@ -152,7 +152,11 @@
   .lbnav { position: fixed; top: 50%; transform: translateY(-50%); z-index: 2; width: 44px; height: 44px;
     border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 24px; cursor: pointer; }
   #lbprev { left: 10px; } #lbnext { right: 10px; }
-  .vwrap { position: relative; }
+  .vwrap { position: relative; cursor: zoom-in; }
+  .vwrap .noposter { display: block; height: 220px; background: #000; }
+  .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 60px; height: 60px;
+    border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center;
+    justify-content: center; font-size: 22px; font-weight: 700; pointer-events: none; }
   .vwrap video { width: 100%; }
   .expand { position: absolute; top: 8px; right: 8px; border: 0; border-radius: 999px; padding: 5px 10px;
     background: rgba(0,0,0,.6); color: #fff; font-size: 13px; cursor: pointer; }
@@ -332,17 +336,15 @@ function mediaBlock(list, fallbackUrl) {
       box.appendChild(img);
     } else if (m.mp4 && m.mp4.length) {
       const at = g++;
+      // Like photos: the preview opens the full-screen viewer, which plays it.
       const w = el('div', 'vwrap');
-      const v = el('video');
-      v.controls = true; v.preload = 'none'; v.playsInline = true;
-      v.setAttribute('referrerpolicy', 'no-referrer');
-      v.poster = m.poster || '';
-      if (m.kind === 'gif') { v.loop = true; v.muted = true; }
-      v.src = m.mp4[0].url;
-      w.appendChild(v);
-      const x = el('button', 'expand', '⤢ Full screen');
-      x.onclick = () => { v.pause(); openLightbox(gallery, at, base); };
-      w.appendChild(x);
+      w.title = m.kind === 'gif' ? 'Play GIF' : 'Play video';
+      const img = el('img');
+      img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.alt = '';
+      if (m.poster) img.src = photoUrl(m.poster, 'large'); else img.className = 'noposter';
+      w.appendChild(img);
+      w.appendChild(el('div', 'play', m.kind === 'gif' ? 'GIF' : '▶'));
+      w.onclick = () => openLightbox(gallery, at, base);
       box.appendChild(w);
     } else {
       const a = el('a'); a.href = fallbackUrl; a.rel = 'noreferrer';
