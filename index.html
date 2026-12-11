@@ -493,11 +493,16 @@ function saveBtn(it) {
 function paintSave(b, on) { b.classList.toggle('on', on); b.textContent = on ? '★ Saved' : '☆ Save'; }
 
 function setSaved(key, on) {
+  savedNow.set(key, on);
   document.querySelectorAll('.save').forEach(b => {
     if (b.dataset.key !== key) return;
     b._item.saved = on;
     paintSave(b, on);
   });
+  if (state.view === 'day' && state.day) {
+    const hit = state.items.find(i => i.key === key);
+    if (hit) { hit.saved = on; data.get('day:' + state.day).then(c => { if (c) { c.items = state.items; data.put('day:' + state.day, c); } }); }
+  }
 }
 
 function renderArticle(d, it) {
@@ -679,15 +684,32 @@ function openDay(day, how) {
   $('view').textContent = '';
   setStatus('Loading…');
   window.scrollTo(0, 0);
-  call('apiDay', [BOOT.key, day], res => {
-    if (state.day !== day) return;
-    state.items = res.items;
+  const newer = (x, y) => !x ? y : !y ? x : (x.at >= y.at ? x : y);
+  const show = (items, remote) => {
+    state.items = items;
     setStatus('');
     renderDay();
     state.shownDay = day;
-    const local = place.get(day), remote = res.place;
-    const p = !local ? remote : !remote ? local : (local.at >= remote.at ? local : remote);
+    const p = newer(place.get(day), remote);
     if (p && place.restore(p)) place.toast();
+  };
+  data.get('day:' + day).then(copy => {
+    if (state.day !== day) return;
+    if (copy) show(copy.items, copy.place);
+    const y0 = window.scrollY;
+    rpc('apiDay', [BOOT.key, day], res => {
+      applySaves(res.items);
+      data.put('day:' + day, res);
+      if (state.day !== day) return;
+      if (!copy) { show(res.items, res.place); return; }
+      // Quiet refresh: redraw only if something changed (keeps your spot).
+      if (itemsSig(res.items) !== itemsSig(state.items)) { state.items = res.items; place.rerender(); }
+      // A newer spot from another device, as long as you haven't started scrolling here.
+      const local = place.get(day);
+      if (res.place && res.place.key && (!local || res.place.at > local.at) && Math.abs(window.scrollY - y0) < 40) {
+        if (place.restore(res.place)) place.toast();
+      }
+    }, err => { if (!copy) setStatus('Something went wrong: ' + err.message); });
   });
 }
 
@@ -838,6 +860,50 @@ function endBar() {
   row.appendChild(nav(next, next ? shortDay(next.day) + ' ›' : 'Next ›'));
   bar.appendChild(row);
   return bar;
+}
+
+/* ---------------- copies kept on this device ---------------- */
+
+// A digest doesn't change after it's collected, so each day loaded is kept
+// here and shown instantly next time while the script is checked quietly.
+const data = (() => {
+  const NAME = 'digest-data-v1', mem = new Map();
+  const url = k => location.origin + '/__data/' + encodeURIComponent(k);
+  const box = () => ('caches' in window) ? caches.open(NAME).catch(() => null) : Promise.resolve(null);
+  return {
+    get: k => mem.has(k) ? Promise.resolve(mem.get(k)) : box()
+      .then(c => c ? c.match(url(k)) : null)
+      .then(r => r ? r.json() : null)
+      .then(v => { if (v) mem.set(k, v); return v; })
+      .catch(() => null),
+    put: (k, v) => { mem.set(k, v); return box().then(c => c && c.put(url(k), new Response(JSON.stringify(v)))).catch(() => {}); },
+    has: k => mem.has(k) ? Promise.resolve(true) : box().then(c => c ? c.match(url(k)).then(r => !!r) : false).catch(() => false),
+    keep: keys => box().then(c => c && c.keys().then(reqs => Promise.all(reqs.map(r => {
+      const k = decodeURIComponent(r.url.split('/__data/')[1] || '');
+      return keys.has(k) ? null : c.delete(r);
+    })))).catch(() => {}),
+    clear: () => { mem.clear(); try { localStorage.removeItem('days'); } catch (e) {} return ('caches' in window) ? caches.delete(NAME).catch(() => {}) : null; }
+  };
+})();
+
+const itemsSig = items => items.map(i => i.key + (i.saved ? '*' : '')).join('|');
+
+// Your latest Save taps win over a refresh that was already on its way.
+const savedNow = new Map();
+const applySaves = items => { items.forEach(i => { if (savedNow.has(i.key)) i.saved = savedNow.get(i.key); }); return items; };
+
+/** Loads unread days in the background so they open instantly. */
+function prefetch(days) {
+  data.keep(new Set(days.map(d => 'day:' + d.day)));
+  const todo = days.filter(d => !d.read).slice(0, 5);
+  (function next() {
+    const d = todo.shift();
+    if (!d) return;
+    data.has('day:' + d.day).then(have => {
+      if (have) return next();
+      rpc('apiDay', [BOOT.key, d.day], res => { applySaves(res.items); data.put('day:' + d.day, res); next(); }, () => {});
+    });
+  })();
 }
 
 /* ---------------- remember your spot in a day ---------------- */
@@ -1127,7 +1193,12 @@ else { try { google.script.history.setChangeHandler(e => onHistory(e.state)); } 
 // ⟳ and coming back to the app after a while both check for new digests.
 let loadedAt = 0;
 function loadDays(then) {
-  call('apiDays', [BOOT.key], days => { state.days = days; loadedAt = Date.now(); then(days); });
+  call('apiDays', [BOOT.key], days => {
+    state.days = days; loadedAt = Date.now();
+    try { localStorage.setItem('days', JSON.stringify(days)); } catch (e) {}
+    then(days);
+    prefetch(days);
+  });
 }
 $('refresh').onclick = () => { setStatus('Checking…'); loadDays(days => { if (state.view === 'days') showDays(days); }); };
 document.addEventListener('visibilitychange', () => {
@@ -1138,10 +1209,14 @@ document.addEventListener('visibilitychange', () => {
 
 function start() {
   if (BOOT.post) { $('q').value = BOOT.post; lookup(BOOT.post); }
-  // Load the day list first; jump straight to a day if the link asked for one.
+  // Show the last day list right away, then refresh it from the script.
+  let copy = null;
+  try { copy = JSON.parse(localStorage.getItem('days') || 'null'); } catch (e) {}
+  if (copy && copy.length && !BOOT.day) { state.days = copy; showDays(copy); }
   loadDays(days => {
     const want = BOOT.day && days.find(d => d.day === String(BOOT.day));
-    if (want) openDay(want.day, 'none'); else showDays(days);
+    if (want) { if (state.day !== want.day) openDay(want.day, 'none'); }
+    else if (state.view === 'days') showDays(days);
   });
 }
 
@@ -1260,6 +1335,7 @@ if (BOOT.app && /[?&]check\b/.test(location.search)) {
   out.onclick = () => {
     if (!confirm('Disconnect this device? You\'ll need your Reader link to connect again.')) return;
     try { localStorage.removeItem('conn'); } catch (e) {}
+    data.clear();
     location.reload();
   };
   if (BOOT.api && BOOT.key) { document.body.appendChild(out); start(); } else signIn();
