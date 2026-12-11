@@ -203,6 +203,7 @@
 
 <div id="lb">
   <div class="lbbar"><span id="lbcount"></span><span class="sp"></span>
+    <button class="lbbtn" id="lbopen" title="Open in a new tab">↗ New tab</button>
     <button class="lbbtn" id="lbdl">⬇ Download</button><button class="lbbtn" id="lbclose">✕</button></div>
   <button class="lbnav" id="lbprev" aria-label="Previous">‹</button>
   <div id="lbstage"></div>
@@ -883,6 +884,8 @@ $('lbprev').onclick = e => { e.stopPropagation(); stepLb(-1); };
 $('lbnext').onclick = e => { e.stopPropagation(); stepLb(1); };
 $('lbclose').onclick = e => { e.stopPropagation(); closeLb(); };
 $('lbdl').onclick = e => { e.stopPropagation(); downloadLb(); };
+// Full-size photo or video in its own tab, to come back to later.
+$('lbopen').onclick = e => { e.stopPropagation(); window.open(lb.list[lb.i].full, '_blank', 'noreferrer'); };
 $('lbstage').onclick = e => { if (e.target === e.currentTarget) closeLb(); };
 document.addEventListener('keydown', e => {
   if (!$('lb').classList.contains('on')) return;
