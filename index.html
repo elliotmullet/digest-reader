@@ -1007,7 +1007,18 @@ async function runCheck() {
   add('Address', location.href);
   add('Secure page', String(window.isSecureContext));
   add('Running as installed app', String(matchMedia('(display-mode: standalone)').matches));
-  const link = document.querySelector('link[rel=manifest]');
+  try {
+    const b = navigator.userAgentData ? navigator.userAgentData.brands.map(x => x.brand).filter(x => !/Not|Chromium/.test(x)).join(', ') : '?';
+    add('Browser brand', (b || 'Chromium') + (navigator.brave ? ' (Brave)' : ''));
+  } catch (e) {}
+  add('Links in page now', Array.from(document.querySelectorAll('link')).map(l => l.rel).join(', ') || 'none');
+  try {
+    const raw = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+    add('Settings link in file as delivered', /rel="manifest"/.test(raw) ? 'yes' : 'NO');
+    add('File as delivered starts', raw.slice(0, 260).replace(/\s+/g, ' '));
+  } catch (e) { add('File as delivered', 'FAILED ' + e.message); }
+  const link = document.querySelector('link[rel=manifest]') ||
+    Object.assign(document.createElement('link'), { href: 'manifest.webmanifest' });
   let man = null;
   try {
     const r = await fetch(link.href, { cache: 'no-store' });
