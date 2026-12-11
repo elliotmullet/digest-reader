@@ -88,6 +88,9 @@
   .quote { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
   .quote .head img { width: 24px; height: 24px; }
   .rt { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .faces { display: flex; margin: 0 0 8px; }
+  .faces img { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card); margin-right: -6px; }
+  .text.muted { color: var(--muted); }
   .quote.repost { margin-top: 2px; }
   .quote.repost > .head img { width: 30px; height: 30px; }
   .ctx { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
@@ -149,6 +152,7 @@
   #lbcount { color: #fff; font-size: 14px; }
   .lbbtn { color: #fff; background: rgba(255,255,255,.16); border: 0; padding: 8px 14px;
     border-radius: 999px; font: inherit; font-size: 14px; cursor: pointer; }
+  @media (pointer: coarse) { #lbopen { display: none; } }   /* phones and tablets: no New tab button */
   .lbnav { position: fixed; top: 50%; transform: translateY(-50%); z-index: 2; width: 44px; height: 44px;
     border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 24px; cursor: pointer; }
   #lbprev { left: 10px; } #lbnext { right: 10px; }
@@ -374,8 +378,20 @@ function postBody(box, d) {
   if (d.quoted) {
     const q = el('div', 'quote');
     q.appendChild(postHead(d.quoted, true));
-    const qt = el('div', 'text'); linkify(qt, d.quoted.text); q.appendChild(qt);
-    const qm = mediaBlock(d.quoted.media, d.quoted.url); if (qm) q.appendChild(qm);
+    const full = () => {
+      const qt = el('div', 'text'); linkify(qt, d.quoted.text); q.appendChild(qt);
+      const qm = mediaBlock(d.quoted.media, d.quoted.url); if (qm) q.appendChild(qm);
+    };
+    if (shown && shown.has(d.quoted.id)) {
+      // Already shown earlier in this feed: a short preview, full post on tap.
+      const t = String(d.quoted.text || '');
+      q.appendChild(el('div', 'text muted', t.length > 120 ? t.slice(0, 117).trim() + '…' : t));
+      const more = el('button', 'linkbtn', 'Show full post (shown earlier)');
+      more.onclick = () => { q.removeChild(q.lastChild); q.removeChild(q.lastChild); full(); };
+      q.appendChild(more);
+    } else {
+      full();
+    }
     box.appendChild(q);
   }
   if (d.truncated) {
@@ -424,15 +440,30 @@ function fillPost(box, d) {
 
 function renderX(d, solo, it) {
   const c = el('article', 'card' + (solo ? ' solo' : ''));
-  if (d.rtBy) {
+  const others = d.rtAll || [];
+  if (d.rtBy && others.length > 1) {
+    c.appendChild(el('div', 'rt', '🔁 Reposted by ' + names(others)));
+    const faces = el('div', 'faces');
+    others.forEach(r => {
+      if (!r.avatar) return;
+      const im = el('img'); im.src = r.avatar; im.alt = ''; im.title = r.name || r.user; im.referrerPolicy = 'no-referrer';
+      faces.appendChild(im);
+    });
+    if (faces.childNodes.length) c.appendChild(faces);
+    const inner = el('div', 'quote repost');
+    fillPost(inner, d);
+    c.appendChild(inner);
+  } else if (d.rtBy) {
     c.appendChild(el('div', 'rt', '🔁 Reposted'));
     c.appendChild(postHead({ name: d.rtBy.name, user: d.rtBy.user, avatar: d.rtBy.avatar }));
     const inner = el('div', 'quote repost');
     fillPost(inner, d);
     c.appendChild(inner);
   } else {
+    if (others.length) c.appendChild(el('div', 'rt', '🔁 Also reposted by ' + names(others)));
     fillPost(c, d);
   }
+  if (shown) { shown.add(d.id); if (d.quoted) shown.add(d.quoted.id); }
   const f = el('div', 'foot');
   if (typeof d.likes === 'number') f.appendChild(el('span', null, '♥ ' + d.likes.toLocaleString()));
   if (typeof d.replies === 'number') f.appendChild(el('span', null, '💬 ' + d.replies.toLocaleString()));
@@ -669,10 +700,53 @@ function groupLabel(it) {
   return [d.name || it.author, '@' + (d.user || it.author.replace(/^@/, ''))];
 }
 
+/**
+ * The same post reposted by several accounts you follow becomes one card that
+ * lists everyone who reposted it. If its author posted it too, that card is kept.
+ * Quote posts (reposts with a comment) are separate posts and always stay.
+ */
+function mergeReposts(items) {
+  const byPost = new Map();
+  items.forEach(it => {
+    if (it.type !== 'x') return;
+    const id = it.data.id;
+    if (!byPost.has(id)) byPost.set(id, []);
+    byPost.get(id).push(it);
+  });
+  const drop = new Set();
+  const swap = new Map();
+  byPost.forEach(list => {
+    if (list.length < 2) return;
+    const pos = it => typeof it.data.pos === 'number' ? it.data.pos : 1e9;
+    list.sort((a, b) => pos(a) - pos(b));
+    const base = list.find(it => !it.data.rtBy) || list[0];
+    const who = [];
+    list.forEach(it => {
+      const r = it.data.rtBy;
+      if (r && !who.some(w => w.user.toLowerCase() === r.user.toLowerCase())) who.push(r);
+    });
+    const merged = Object.assign({}, base, {
+      data: Object.assign({}, base.data, { rtAll: who, pos: Math.min.apply(null, list.map(pos)) }),
+      date: list.map(it => it.date).sort()[0]
+    });
+    swap.set(base, merged);
+    list.forEach(it => { if (it !== base) drop.add(it); });
+  });
+  return items.filter(it => !drop.has(it)).map(it => swap.get(it) || it);
+}
+
+function names(list) {
+  const n = list.map(r => r.name || '@' + r.user);
+  return n.length < 3 ? n.join(' and ') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
+}
+
+let shown = null;
+
 function renderDay() {
   const view = $('view');
   view.textContent = '';
-  let items = state.items.filter(it => it.data && (state.type === 'all' || it.type === state.type));
+  let items = mergeReposts(state.items.filter(it => it.data && (state.type === 'all' || it.type === state.type)));
+  shown = new Set();   // posts already on screen, so repeated quotes can be shortened
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === state.mode));
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === state.type));
 
@@ -704,6 +778,7 @@ function renderDay() {
   } else {
     sortTime(items, state.mode === 'old' ? 1 : -1).forEach(it => view.appendChild(renderItem(it)));
   }
+  shown = null;   // Top posts, Saved and Search always show posts in full
   view.appendChild(endBar());
 }
 
