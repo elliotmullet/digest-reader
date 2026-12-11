@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<base target="_blank">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1114">
+<title>Digest Reader</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0f1114; --card: #171a1f; --line: #262a31; --text: #e7e9ea;
+    --muted: #8b939c; --accent: #4aa8f0; --warn: #f0b44a; --hover: #1d2128;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f5f7; --card: #fff; --line: #e3e6ea; --text: #15181c; --muted: #5f6873;
+            --accent: #1a73c9; --warn: #a86b00; --hover: #eef1f5; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; color: inherit; }
+
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+    border-bottom: 1px solid var(--line); padding: 10px 14px; }
+  .hwrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .top { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+  h1 { font-size: 19px; margin: 0; flex: 1; letter-spacing: -.01em; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { font-size: 14px; border: 1px solid var(--line); background: var(--card);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+  .pill.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .back { border: 0; background: none; cursor: pointer; font-size: 22px; padding: 0 6px 0 0; color: var(--accent); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; background: var(--card); padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+  .lookup { display: flex; gap: 8px; }
+  .lookup input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 8px 12px;
+    border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+
+  main { max-width: 720px; margin: 0 auto; padding: 12px 12px 80px; }
+
+  /* Day list */
+  .daylist { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .dayrow { display: flex; align-items: center; gap: 12px; padding: 14px 14px; cursor: pointer;
+    border-top: 1px solid var(--line); }
+  .dayrow:first-child { border-top: 0; }
+  .dayrow:hover { background: var(--hover); }
+  .dot { width: 22px; height: 22px; flex: none; border: 0; background: none; cursor: pointer;
+    display: grid; place-items: center; padding: 0; }
+  .dot::after { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
+  .unread .dot::after { background: var(--accent); border-color: var(--accent); }
+  .dayinfo { flex: 1; min-width: 0; }
+  .dayname { font-size: 16px; }
+  .unread .dayname { font-weight: 700; }
+  .daymeta { font-size: 13px; color: var(--muted); }
+  .chev { color: var(--muted); font-size: 18px; }
+  .listhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 4px 10px; }
+  .listhead .counts { font-size: 14px; color: var(--muted); }
+  .caught:empty { display: none; }
+
+  /* Feed */
+  .group { font-size: 14px; font-weight: 700; margin: 22px 4px 8px; display: flex; gap: 8px; align-items: baseline; }
+  .group span { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 10px; }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .head img { width: 36px; height: 36px; border-radius: 50%; flex: none; background: var(--line); }
+  .who { line-height: 1.25; min-width: 0; }
+  .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who span, .meta { color: var(--muted); font-size: 13px; }
+  .text { white-space: pre-wrap; word-break: break-word; }
+  .media { margin-top: 10px; display: grid; gap: 6px; }
+  .media.two { grid-template-columns: 1fr 1fr; }
+  .media img, .media video { width: 100%; max-height: 75vh; object-fit: contain; border-radius: 10px;
+    background: #000; display: block; }
+  .media.two img { aspect-ratio: 1; object-fit: cover; }
+  .media img { cursor: zoom-in; }
+  .quote { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .quote .head img { width: 24px; height: 24px; }
+  .rt { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .quote.repost { margin-top: 2px; }
+  .quote.repost > .head img { width: 30px; height: 30px; }
+  .ctx { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .quote.parent { margin: 0 0 12px; opacity: .85; }
+  .thr { font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
+  .part { margin-top: 12px; padding: 10px 0 0 12px; border-left: 2px solid var(--line); }
+  .part .meta { margin-bottom: 4px; }
+  .foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px;
+    font-size: 13px; color: var(--muted); }
+  .note { margin-top: 10px; font-size: 13px; color: var(--warn); }
+  .art h2 { font-size: 18px; line-height: 1.3; margin: 2px 0 6px; }
+  .art .cover { width: 100%; border-radius: 10px; margin-top: 8px; display: block; }
+  .tag { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .status { text-align: center; color: var(--muted); padding: 30px 10px; }
+  .solo { border-color: var(--accent); }
+  .endbar { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 26px 0 10px; }
+  .endbar .meta { text-align: center; }
+  .endrow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; width: 100%; max-width: 420px; }
+  .endrow .pill { white-space: nowrap; }
+  .endrow .pill:disabled { opacity: .35; cursor: default; }
+
+  .save { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 13px; padding: 0; }
+  .save.on { color: var(--warn); }
+  .linkbtn { border: 0; background: none; cursor: pointer; color: var(--accent); font-size: 13px; padding: 0; }
+  .from { font-size: 12px; color: var(--muted); margin: 14px 4px 4px; }
+  details.topposts { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin: 4px 0 6px; }
+  details.topposts > summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none;
+    display: flex; align-items: center; gap: 8px; }
+  details.topposts > summary::-webkit-details-marker { display: none; }
+  details.topposts > summary::after { content: '▸'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+  details.topposts[open] > summary::after { transform: rotate(90deg); }
+  details.topposts > summary span { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .topbody { padding: 0 10px 4px; }
+  .topbody .card { background: var(--bg); }
+  .artbody { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 17px; line-height: 1.6; }
+  .artbody img { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: 8px 0; }
+  .artbody figure { margin: 12px 0; }
+  .artbody figcaption { font-size: 13px; color: var(--muted); }
+  .artbody blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+  .artbody h2, .artbody h3 { font-size: 18px; line-height: 1.3; margin: 20px 0 6px; }
+  .artbody pre { white-space: pre-wrap; font-size: 14px; }
+  #signin { max-width: 520px; margin: 12vh auto 0; padding: 0 20px; }
+  #signin h2 { font-size: 22px; margin: 0 0 8px; }
+  #signin p { color: var(--muted); line-height: 1.5; }
+  #signin input { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font: inherit; margin: 8px 0 12px; }
+  #signin .err { color: var(--warn); min-height: 1.4em; }
+  .smalllink { display: block; margin: 28px auto 8px; border: 0; background: none; color: var(--muted);
+    font-size: 13px; cursor: pointer; text-decoration: underline; }
+  #lb { position: fixed; inset: 0; background: #000; display: none; z-index: 20;
+    align-items: center; justify-content: center; touch-action: pan-y; user-select: none; }
+  #lb.on { display: flex; }
+  #lbstage { display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
+  #lbstage img, #lbstage video { max-width: 100vw; max-height: 100vh; object-fit: contain; }
+  .lbbar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
+    padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); z-index: 2;
+    background: linear-gradient(rgba(0,0,0,.6), transparent); }
+  .lbbar .sp { flex: 1; }
+  #lbcount { color: #fff; font-size: 14px; }
+  .lbbtn { color: #fff; background: rgba(255,255,255,.16); border: 0; padding: 8px 14px;
+    border-radius: 999px; font: inherit; font-size: 14px; cursor: pointer; }
+  .lbnav { position: fixed; top: 50%; transform: translateY(-50%); z-index: 2; width: 44px; height: 44px;
+    border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 24px; cursor: pointer; }
+  #lbprev { left: 10px; } #lbnext { right: 10px; }
+  .vwrap { position: relative; }
+  .vwrap video { width: 100%; }
+  .expand { position: absolute; top: 8px; right: 8px; border: 0; border-radius: 999px; padding: 5px 10px;
+    background: rgba(0,0,0,.6); color: #fff; font-size: 13px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hwrap">
+    <div class="top">
+      <button class="back" id="back" hidden title="All days">&#8249;</button>
+      <h1 id="title">Digest Reader</h1>
+      <button class="pill" id="readtoggle" hidden></button>
+      <button class="pill" id="refresh" title="Check for new digests">⟳</button>
+      <button class="pill" id="savedbtn">★ Saved</button>
+    </div>
+    <form class="lookup" id="lookup">
+      <input id="q" type="search" placeholder="Search all days, or paste an x.com link" autocomplete="off">
+      <button class="pill">Go</button>
+    </form>
+    <div class="controls" id="controls" hidden>
+      <div class="seg" id="modes">
+        <button data-m="group">By account</button><button data-m="old">Oldest</button><button data-m="new">Newest</button>
+      </div>
+      <div class="seg" id="types">
+        <button data-t="all">All</button><button data-t="x">X</button><button data-t="article">Articles</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div id="signin" hidden>
+  <h2>Connect your Digest Reader</h2>
+  <p>Paste your Reader link. To get it, run <b>showLinks</b> in the script and copy the line that starts with “Reader:”.
+     It's saved on this device only.</p>
+  <form id="signform">
+    <input id="signlink" type="url" placeholder="https://script.google.com/macros/s/…/exec?k=…" autocomplete="off" required>
+    <div class="err" id="signerr"></div>
+    <button class="pill primary">Connect</button>
+  </form>
+</div>
+
+<main>
+  <div id="solo"></div>
+  <div id="view"></div>
+  <div id="status" class="status">Loading…</div>
+</main>
+
+<div id="lb">
+  <div class="lbbar"><span id="lbcount"></span><span class="sp"></span>
+    <button class="lbbtn" id="lbdl">⬇ Download</button><button class="lbbtn" id="lbclose">✕</button></div>
+  <button class="lbnav" id="lbprev" aria-label="Previous">‹</button>
+  <div id="lbstage"></div>
+  <button class="lbnav" id="lbnext" aria-label="Next">›</button>
+</div>
+
+<script id="boot" type="application/json"><?!= boot ?></script>
+<script>
+/* The same page runs in two places:
+   - inside Apps Script (the script fills in the boot data above), and
+   - as the installable app on GitHub Pages, where it talks to the script
+     over the web using the Reader link saved on this device. */
+const $ = id => document.getElementById(id);
+const BOOT = (() => {
+  try { return Object.assign({ app: false }, JSON.parse($('boot').textContent)); } catch (e) {}
+  const conn = (() => { try { return JSON.parse(localStorage.getItem('conn') || 'null'); } catch (e) { return null; } })();
+  const qs = new URLSearchParams(location.search);
+  return { app: true, api: conn && conn.api, key: conn && conn.key, post: qs.get('post') || '', day: qs.get('day') || '' };
+})();
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+const state = { days: [], day: null, items: [], mode: store.get('mode2', 'group'), type: store.get('type', 'all'),
+                list: store.get('list', 'unread'), view: 'days' };
+
+// Browser history: new screens push (so the phone's Back works); moving
+// sideways or returning to the list replaces, so history doesn't pile up.
+function nav(how, st, query) {
+  if (how !== 'push' && how !== 'replace') return;
+  if (!BOOT.app) { try { google.script.history[how](st, query || {}); } catch (e) {} return; }
+  const q = new URLSearchParams(query || {}).toString();
+  try { history[how + 'State'](st, '', location.pathname + (q ? '?' + q : '')); } catch (e) {}
+}
+
+/** Calls a script function. args[0] is always the access key. */
+function rpc(fn, args, ok, fail) {
+  fail = fail || (err => setStatus('Something went wrong: ' + err.message));
+  if (!BOOT.app) {
+    const r = google.script.run.withSuccessHandler(ok || (() => {})).withFailureHandler(fail);
+    r[fn].apply(r, args);
+    return;
+  }
+  const url = BOOT.api + '?api=' + encodeURIComponent(fn) + '&k=' + encodeURIComponent(BOOT.key) +
+              '&a=' + encodeURIComponent(JSON.stringify(args.slice(1)));
+  fetch(url)
+    .then(r => r.json())
+    .then(res => {
+      if (res.ok) { if (ok) ok(res.data); return; }
+      if (res.auth) { signIn('That link\'s key no longer works (it may have been changed). Paste your current Reader link.'); return; }
+      fail(new Error(res.error || 'Unknown error'));
+    })
+    .catch(err => fail(new Error(navigator.onLine === false ? 'You\'re offline.' : 'Couldn\'t reach the script (' + err.message + ').')));
+}
+
+function call(fn, args, ok) { rpc(fn, args, ok); }
+
+function signIn(msg) {
+  $('signin').hidden = false;
+  document.querySelector('header').hidden = true;
+  document.querySelector('main').hidden = true;
+  $('signerr').textContent = msg || '';
+}
+
+function setStatus(t) { $('status').hidden = !t; $('status').textContent = t || ''; }
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function linkify(node, text) {
+  String(text || '').split(/(https?:\/\/[^\s]+)/g).forEach(part => {
+    if (/^https?:\/\//.test(part)) {
+      const a = el('a', null, part.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60));
+      a.href = part; a.rel = 'noreferrer';
+      node.appendChild(a);
+    } else if (part) node.appendChild(document.createTextNode(part));
+  });
+}
+
+function fmtTime(s) {
+  const d = new Date(s);
+  return isNaN(d) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function dayDate(day) {
+  const s = String(day);
+  return new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+}
+
+function dayName(day, long) {
+  const d = dayDate(day), today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - d) / 864e5);
+  const base = d.toLocaleDateString([], long
+    ? { weekday: 'long', month: 'long', day: 'numeric' }
+    : { weekday: 'short', month: 'short', day: 'numeric' });
+  return diff === 0 ? 'Today · ' + base : diff === 1 ? 'Yesterday · ' + base : base;
+}
+
+/* ---------------- rendering posts ---------------- */
+
+function photoUrl(src, size) { return src + (src.indexOf('?') < 0 ? '?name=' + size : ''); }
+
+function mediaBlock(list, fallbackUrl) {
+  if (!list || !list.length) return null;
+  const box = el('div', 'media' + (list.length > 1 ? ' two' : ''));
+  // Everything that can be shown full screen, in order, for swiping.
+  const gallery = list.filter(m => m.kind === 'photo' || (m.mp4 && m.mp4.length)).map(m => ({
+    kind: m.kind === 'photo' ? 'photo' : 'video',
+    view: m.kind === 'photo' ? photoUrl(m.src, 'large') : m.mp4[0].url,
+    full: m.kind === 'photo' ? photoUrl(m.src, 'orig') : m.mp4[0].url,
+    poster: m.poster || '', loop: m.kind === 'gif'
+  }));
+  const base = (fallbackUrl.match(/x\.com\/(\w+)\/status\/(\d+)/) || []).slice(1).join('-') || 'media';
+  let g = 0;
+  list.forEach(m => {
+    if (m.kind === 'photo') {
+      const at = g++;
+      const img = el('img');
+      img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+      img.src = photoUrl(m.src, 'large'); img.alt = m.alt || '';
+      img.onclick = () => openLightbox(gallery, at, base);
+      box.appendChild(img);
+    } else if (m.mp4 && m.mp4.length) {
+      const at = g++;
+      const w = el('div', 'vwrap');
+      const v = el('video');
+      v.controls = true; v.preload = 'none'; v.playsInline = true;
+      v.setAttribute('referrerpolicy', 'no-referrer');
+      v.poster = m.poster || '';
+      if (m.kind === 'gif') { v.loop = true; v.muted = true; }
+      v.src = m.mp4[0].url;
+      w.appendChild(v);
+      const x = el('button', 'expand', '⤢ Full screen');
+      x.onclick = () => { v.pause(); openLightbox(gallery, at, base); };
+      w.appendChild(x);
+      box.appendChild(w);
+    } else {
+      const a = el('a'); a.href = fallbackUrl; a.rel = 'noreferrer';
+      const img = el('img'); img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+      img.src = m.poster || m.src || ''; img.style.cursor = 'pointer';
+      a.appendChild(img);
+      box.appendChild(a);
+      box.appendChild(el('div', 'meta', m.hls ? '▶ Stream only (open on X)' : '▶ Video: tap to open on X'));
+    }
+  });
+  return box;
+}
+
+function postHead(d, small) {
+  const h = el('div', 'head');
+  if (d.avatar) { const i = el('img'); i.src = d.avatar; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer'; h.appendChild(i); }
+  const w = el('div', 'who');
+  w.appendChild(el('b', null, d.name || d.user));
+  w.appendChild(el('span', null, '@' + d.user + (d.created && !small ? ' · ' + fmtTime(d.created) : '')));
+  h.appendChild(w);
+  return h;
+}
+
+function postBody(box, d) {
+  const t = el('div', 'text'); linkify(t, d.text); box.appendChild(t);
+  const m = mediaBlock(d.media, d.url); if (m) box.appendChild(m);
+  if (d.quoted) {
+    const q = el('div', 'quote');
+    q.appendChild(postHead(d.quoted, true));
+    const qt = el('div', 'text'); linkify(qt, d.quoted.text); q.appendChild(qt);
+    const qm = mediaBlock(d.quoted.media, d.quoted.url); if (qm) q.appendChild(qm);
+    box.appendChild(q);
+  }
+  if (d.truncated) {
+    const n = el('div', 'note', 'Long post. X only shares the first part. ');
+    const a = el('a', null, 'Read the rest on X'); a.href = d.url; a.rel = 'noreferrer';
+    n.appendChild(a); box.appendChild(n);
+  } else if (d.fromDigest) {
+    box.appendChild(el('div', 'note', 'Shown from Digest\'s copy. X\'s full version wasn\'t available.'));
+  }
+}
+
+function sameUser(a, b) { return !!a && !!b && a.toLowerCase() === b.toLowerCase(); }
+
+function fillPost(box, d) {
+  // Reply to someone else: show what they said first.
+  const to = d.replyTo && d.replyTo.user;
+  if (to && !sameUser(to, d.user) && !(d.thread && d.thread.length)) {
+    box.appendChild(el('div', 'ctx', '↩ Replying to @' + to));
+    if (d.parent) {
+      const p = el('div', 'quote parent');
+      p.appendChild(postHead(d.parent, true));
+      postBody(p, d.parent);
+      box.appendChild(p);
+    }
+  }
+  const parts = d.thread || [];
+  const n = parts.length + 1;
+  if (parts.length) box.appendChild(el('div', 'thr', '🧵 Thread · ' + n + (d.threadCut ? '+' : '') + ' posts'));
+  box.appendChild(postHead(d));
+  if (parts.length) box.appendChild(el('div', 'meta', '1/' + n));
+  postBody(box, d);
+  parts.forEach((p, i) => {
+    const w = el('div', 'part');
+    w.appendChild(el('div', 'meta', (i + 2) + '/' + n + (p.created ? ' · ' + fmtTime(p.created) : '')));
+    postBody(w, p);
+    const a = el('a', 'meta', 'Open part on X ↗'); a.href = p.url; a.rel = 'noreferrer';
+    w.appendChild(a);
+    box.appendChild(w);
+  });
+  if (d.threadCut) {
+    const c = el('div', 'note', 'Thread was too long to store in full. ');
+    const a = el('a', null, 'Read the rest on X'); a.href = (parts.length ? parts[parts.length - 1] : d).url; a.rel = 'noreferrer';
+    c.appendChild(a); box.appendChild(c);
+  }
+}
+
+function renderX(d, solo, it) {
+  const c = el('article', 'card' + (solo ? ' solo' : ''));
+  if (d.rtBy) {
+    c.appendChild(el('div', 'rt', '🔁 Reposted'));
+    c.appendChild(postHead({ name: d.rtBy.name, user: d.rtBy.user, avatar: d.rtBy.avatar }));
+    const inner = el('div', 'quote repost');
+    fillPost(inner, d);
+    c.appendChild(inner);
+  } else {
+    fillPost(c, d);
+  }
+  const f = el('div', 'foot');
+  if (typeof d.likes === 'number') f.appendChild(el('span', null, '♥ ' + d.likes.toLocaleString()));
+  if (typeof d.replies === 'number') f.appendChild(el('span', null, '💬 ' + d.replies.toLocaleString()));
+  const open = el('a', null, 'Open on X ↗'); open.href = d.url; open.rel = 'noreferrer'; f.appendChild(open);
+  if (it) f.appendChild(saveBtn(it));
+  c.appendChild(f);
+  return c;
+}
+
+function saveBtn(it) {
+  const b = el('button', 'save');
+  b.dataset.key = it.key;
+  b._item = it;
+  paintSave(b, !!it.saved);
+  b.onclick = () => {
+    const on = !it.saved;
+    setSaved(it.key, on);
+    rpc('apiSave', [BOOT.key, it.key, on], null,
+        err => { setSaved(it.key, !on); alert('Couldn\'t update: ' + err.message); });
+  };
+  return b;
+}
+
+function paintSave(b, on) { b.classList.toggle('on', on); b.textContent = on ? '★ Saved' : '☆ Save'; }
+
+function setSaved(key, on) {
+  document.querySelectorAll('.save').forEach(b => {
+    if (b.dataset.key !== key) return;
+    b._item.saved = on;
+    paintSave(b, on);
+  });
+}
+
+function renderArticle(d, it) {
+  const c = el('article', 'card art');
+  c.appendChild(el('div', 'tag', (d.site || '') + (d.author ? ' · ' + d.author : '')));
+  const h = el('h2'); const a = el('a', null, d.title); a.href = d.url; a.rel = 'noreferrer';
+  h.appendChild(a); c.appendChild(h);
+  const cover = d.image ? el('img', 'cover') : null;
+  if (cover) { cover.src = d.image; cover.loading = 'lazy'; cover.referrerPolicy = 'no-referrer'; c.appendChild(cover); }
+  const ex = d.excerpt ? el('div', 'text', d.excerpt) : null;
+  if (ex) c.appendChild(ex);
+  if (d.basic) c.appendChild(el('div', 'meta', 'Basic card: this kind of source is shown from Digest\'s email.'));
+  const body = el('div', 'artbody'); body.hidden = true;
+  c.appendChild(body);
+  const f = el('div', 'foot');
+  if (d.date) f.appendChild(el('span', null, d.date));
+  const read = el('button', 'linkbtn', 'Read here');
+  let loaded = false;
+  read.onclick = () => {
+    if (!body.hidden) {   // collapse
+      body.hidden = true; read.textContent = 'Read here';
+      if (cover) cover.hidden = false; if (ex) ex.hidden = false;
+      c.scrollIntoView({ block: 'start' });
+      return;
+    }
+    body.hidden = false; read.textContent = 'Close article';
+    if (loaded) { if (cover) cover.hidden = true; if (ex) ex.hidden = true; return; }
+    body.textContent = 'Loading article…';
+    rpc('apiArticle', [BOOT.key, d.url],
+      res => {
+        body.textContent = '';
+        if (res.error) {
+          body.appendChild(el('div', 'note', res.error + ' Use the title link to read it on the site.'));
+          return;
+        }
+        loaded = true;
+        if (cover) cover.hidden = true;   // the article usually has its own lead image
+        if (ex) ex.hidden = true;
+        body.appendChild(safeArticle(res.html));
+        const end = el('div', 'foot');
+        const orig = el('a', null, 'Open original ↗'); orig.href = d.url; orig.rel = 'noreferrer';
+        end.appendChild(orig);
+        const close = el('button', 'linkbtn', 'Close article');
+        close.onclick = () => read.onclick();
+        end.appendChild(close);
+        body.appendChild(end);
+      },
+      err => { body.textContent = ''; body.appendChild(el('div', 'note', 'Couldn\'t load: ' + err.message)); });
+  };
+  // Video and photo sites have nothing to read in the page.
+  const host = (String(d.url).split('/')[2] || '').toLowerCase();
+  if (!/(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vimeo\.com)$/.test(host)) f.appendChild(read);
+  const open = el('a', null, 'Open original ↗'); open.href = d.url; open.rel = 'noreferrer'; f.appendChild(open);
+  if (it) f.appendChild(saveBtn(it));
+  c.appendChild(f);
+  return c;
+}
+
+/** Rebuilds article HTML from scratch, keeping only simple tags and safe links. */
+function safeArticle(html) {
+  const keep = new Set(['P','H2','H3','H4','BLOCKQUOTE','UL','OL','LI','FIGURE','FIGCAPTION','EM','I','STRONG','B','BR','A','IMG','HR','PRE','CODE']);
+  const src = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html').body;
+  const out = document.createDocumentFragment();
+  const walk = (from, to) => from.childNodes.forEach(n => {
+    if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.textContent)); return; }
+    if (n.nodeType !== 1) return;
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|IFRAME|OBJECT|SVG|svg|MATH|FORM)$/.test(n.tagName)) return;
+    if (!keep.has(n.tagName)) { walk(n, to); return; }
+    const e = document.createElement(n.tagName);
+    if (n.tagName === 'A') {
+      const h = n.getAttribute('href') || '';
+      if (/^https?:\/\//i.test(h)) { e.href = h; e.rel = 'noreferrer'; }
+    } else if (n.tagName === 'IMG') {
+      const s = n.getAttribute('src') || '';
+      if (!/^https:\/\//i.test(s)) return;
+      e.src = s; e.alt = n.getAttribute('alt') || ''; e.loading = 'lazy'; e.referrerPolicy = 'no-referrer';
+    }
+    walk(n, e);
+    to.appendChild(e);
+  });
+  walk(src, out);
+  return out;
+}
+
+function renderItem(it) { return it.type === 'article' ? renderArticle(it.data, it) : renderX(it.data, false, it); }
+
+/* ---------------- day list ---------------- */
+
+function showDays(preloaded) {
+  state.day = null; state.view = 'days'; $('q').value = '';
+  $('back').hidden = true; $('readtoggle').hidden = true; $('controls').hidden = true; $('savedbtn').hidden = false;
+  $('refresh').hidden = false;
+  $('title').textContent = 'Digest Reader';
+  const view = $('view'); view.textContent = '';
+  setStatus('Loading…');
+  const draw = days => {
+    state.days = days;
+    setStatus(days.length ? '' : 'Nothing here yet. Run collect() in the script editor.');
+    if (!days.length) return;
+    const head = el('div', 'listhead');
+    head.appendChild(el('span', 'counts'));
+    const seg = el('div', 'seg');
+    [['unread', 'Unread'], ['all', 'All']].forEach(([v, label]) => {
+      const b = el('button', state.list === v ? 'on' : '', label);
+      b.onclick = () => {
+        state.list = v; store.set('list', v);
+        seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+        redrawDayList();
+      };
+      seg.appendChild(b);
+    });
+    head.appendChild(seg);
+    view.appendChild(head);
+    view.appendChild(el('div', 'daylist'));
+    view.appendChild(el('div', 'status caught'));
+    redrawDayList();
+  };
+  if (preloaded) draw(preloaded); else call('apiDays', [BOOT.key], draw);
+}
+
+function dayRow(d) {
+  const row = el('div', 'dayrow' + (d.read ? '' : ' unread'));
+  const dot = el('button', 'dot');
+  dot.title = d.read ? 'Mark unread' : 'Mark read';
+  dot.onclick = e => { e.stopPropagation(); setRead(d.day, !d.read); };
+  row.appendChild(dot);
+  const info = el('div', 'dayinfo');
+  info.appendChild(el('div', 'dayname', dayName(d.day)));
+  const bits = [];
+  if (d.x) bits.push(d.x + (d.x > 1 ? ' posts' : ' post') + ' from ' + d.accounts + ' account' + (d.accounts > 1 ? 's' : ''));
+  if (d.articles) bits.push(d.articles + ' article' + (d.articles > 1 ? 's' : ''));
+  info.appendChild(el('div', 'daymeta', bits.join(' · ')));
+  row.appendChild(info);
+  row.appendChild(el('span', 'chev', '›'));
+  row.onclick = () => openDay(d.day);
+  return row;
+}
+
+function setRead(day, read, then) {
+  const d = state.days.find(x => x.day === String(day));
+  if (d) d.read = read;
+  if (state.day === String(day)) paintReadToggle();
+  else if (!state.day) redrawDayList();
+  call('apiSetRead', [BOOT.key, String(day), read], () => { if (then) then(); });
+}
+
+function redrawDayList() {
+  const list = document.querySelector('.daylist');
+  if (!list) return;
+  list.textContent = '';
+  const shown = state.days.filter(d => state.list === 'all' || !d.read);
+  shown.forEach(d => list.appendChild(dayRow(d)));
+  list.hidden = !shown.length;
+  const unread = state.days.filter(d => !d.read).length;
+  const counts = document.querySelector('.listhead .counts');
+  if (counts) counts.textContent = unread
+    ? unread + ' unread of ' + state.days.length + ' digest' + (state.days.length > 1 ? 's' : '')
+    : state.days.length + ' digest' + (state.days.length > 1 ? 's' : '') + ', all read';
+  const caught = document.querySelector('.caught');
+  if (caught) caught.textContent = shown.length ? '' : 'All caught up. Switch to All to see read digests.';
+}
+
+/* ---------------- single day ---------------- */
+
+function openDay(day, how) {
+  day = String(day);
+  state.day = day; state.view = 'day';
+  nav(how === undefined ? 'push' : how, { day: day }, { day: day });
+  $('back').hidden = false; $('controls').hidden = false; $('savedbtn').hidden = true; $('refresh').hidden = true;
+  $('title').textContent = dayName(day);
+  paintReadToggle();
+  $('view').textContent = '';
+  setStatus('Loading…');
+  window.scrollTo(0, 0);
+  call('apiDay', [BOOT.key, day], res => {
+    if (state.day !== day) return;
+    state.items = res.items;
+    setStatus('');
+    renderDay();
+  });
+}
+
+function paintReadToggle() {
+  const d = state.days.find(x => x.day === state.day);
+  const b = $('readtoggle');
+  b.hidden = !d;
+  if (d) b.textContent = d.read ? 'Mark unread' : 'Mark read';
+}
+
+function sortTime(items, dir) {
+  return items.slice().sort((a, b) => {
+    const ta = Date.parse(a.date) || 0, tb = Date.parse(b.date) || 0;
+    return dir * (ta - tb);
+  });
+}
+
+function groupKey(it) { return (it.type === 'article' ? 'a|' : 'x|') + it.author; }
+
+function groupLabel(it) {
+  const d = it.data || {};
+  if (it.type === 'article') return [d.author || it.author, d.site || ''];
+  if (d.rtBy) return [d.rtBy.name || d.rtBy.user, '@' + d.rtBy.user];
+  return [d.name || it.author, '@' + (d.user || it.author.replace(/^@/, ''))];
+}
+
+function renderDay() {
+  const view = $('view');
+  view.textContent = '';
+  let items = state.items.filter(it => it.data && (state.type === 'all' || it.type === state.type));
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === state.mode));
+  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === state.type));
+
+  if (!items.length) { setStatus('Nothing in this view.'); return; }
+  setStatus('');
+  const top = topPosts(items);
+  if (top) view.appendChild(top);
+
+  if (state.mode === 'group') {
+    const groups = new Map();
+    items.forEach(it => {
+      const k = groupKey(it);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(it);
+    });
+    // Groups follow Digest's own order (earliest position), articles before X when unknown.
+    const pos = it => (it.data && typeof it.data.pos === 'number') ? it.data.pos
+                      : (it.type === 'article' ? -1e6 : 0) + (Date.parse(it.date) || 0) / 1e9;
+    const ordered = Array.from(groups.values())
+      .map(list => ({ list: sortTime(list, 1), first: Math.min.apply(null, list.map(pos)) }))
+      .sort((a, b) => a.first - b.first);
+    ordered.forEach(g => {
+      const [name, sub] = groupLabel(g.list[0]);
+      const h = el('div', 'group', name);
+      h.appendChild(el('span', null, sub + ' · ' + g.list.length));
+      view.appendChild(h);
+      g.list.forEach(it => view.appendChild(renderItem(it)));
+    });
+  } else {
+    sortTime(items, state.mode === 'old' ? 1 : -1).forEach(it => view.appendChild(renderItem(it)));
+  }
+  view.appendChild(endBar());
+}
+
+/** The day's most-liked X posts, in a section that starts closed. */
+function topPosts(items) {
+  const xs = items.filter(it => it.type === 'x' && typeof it.data.likes === 'number');
+  if (xs.length < 6) return null;
+  const best = xs.slice().sort((a, b) => b.data.likes - a.data.likes).slice(0, 5);
+  const box = el('details', 'topposts');
+  const sum = el('summary', null, '🔥 Top posts');
+  sum.appendChild(el('span', null, 'most liked today · ' + best.length));
+  box.appendChild(sum);
+  const body = el('div', 'topbody');
+  box.appendChild(body);
+  // Cards are built the first time it's opened, so closed days stay quick.
+  box.addEventListener('toggle', () => {
+    if (box.open && !body.childNodes.length) best.forEach(it => body.appendChild(renderItem(it)));
+  });
+  return box;
+}
+
+function shortDay(day) {
+  const d = new Date(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6, 8));
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function endBar() {
+  const bar = el('div', 'endbar');
+  const idx = state.days.findIndex(d => d.day === state.day);
+  const prev = state.days[idx + 1];      // older digest (list is newest first)
+  const next = idx > 0 ? state.days[idx - 1] : null;
+  bar.appendChild(el('div', 'meta', 'End of ' + dayName(state.day, true)));
+  const row = el('div', 'endrow');
+  const nav = (d, label) => {
+    const btn = el('button', 'pill', label);
+    if (d) btn.onclick = () => openDay(d.day, 'replace'); else btn.disabled = true;
+    return btn;
+  };
+  row.appendChild(nav(prev, prev ? '‹ ' + shortDay(prev.day) : '‹ Previous'));
+  const done = el('button', 'pill primary', 'Mark read');
+  done.onclick = () => { setRead(state.day, true); nav('replace', {}); showDays(state.days); };
+  row.appendChild(done);
+  row.appendChild(nav(next, next ? shortDay(next.day) + ' ›' : 'Next ›'));
+  bar.appendChild(row);
+  return bar;
+}
+
+/* ---------------- saved and search ---------------- */
+
+function listView(title, viewName) {
+  state.day = null; state.view = viewName;
+  $('back').hidden = false; $('readtoggle').hidden = true; $('controls').hidden = true; $('savedbtn').hidden = true; $('refresh').hidden = true;
+  $('title').textContent = title;
+  $('view').textContent = '';
+  setStatus('Loading…');
+  window.scrollTo(0, 0);
+}
+
+function showSaved(how) {
+  nav(how === undefined ? 'push' : how, { view: 'saved' });
+  listView('★ Saved', 'saved');
+  call('apiSaved', [BOOT.key], items => {
+    if (state.view !== 'saved') return;
+    const view = $('view');
+    if (!items.length) { setStatus('Nothing saved yet. Tap ☆ Save on any post or article.'); return; }
+    setStatus('');
+    view.appendChild(el('div', 'listhead', items.length + ' saved'));
+    items.forEach(it => {
+      if (!it.data) return;
+      view.appendChild(el('div', 'from', 'From ' + dayName(it.build)));
+      view.appendChild(renderItem(it));
+    });
+  });
+}
+
+function showSearch(q, how) {
+  nav(how === undefined ? (state.view === 'search' ? 'replace' : 'push') : how, { view: 'search', q: q });
+  listView('Search: ' + q, 'search');
+  call('apiSearch', [BOOT.key, q], res => {
+    if (state.view !== 'search') return;
+    const view = $('view');
+    if (!res.items.length) { setStatus('No matches for “' + q + '”.'); return; }
+    setStatus('');
+    view.appendChild(el('div', 'listhead', res.items.length + (res.more ? '+' : '') + ' match' +
+                                           (res.items.length > 1 ? 'es' : '') + (res.more ? ' (newest shown)' : '')));
+    let last = '';
+    res.items.forEach(it => {
+      if (!it.data) return;
+      if (String(it.build) !== last) {
+        last = String(it.build);
+        view.appendChild(el('div', 'group', dayName(last)));
+      }
+      view.appendChild(renderItem(it));
+    });
+  });
+}
+
+/* ---------------- lookup, lightbox, wiring ---------------- */
+
+function lookup(input) {
+  const solo = $('solo');
+  solo.textContent = '';
+  solo.appendChild(el('div', 'status', 'Fetching post…'));
+  call('apiLookup', [BOOT.key, input], res => {
+    solo.textContent = '';
+    if (res.error) { solo.appendChild(el('div', 'card note', res.error)); return; }
+    const card = renderX(res.item.data, true);
+    const close = el('button', 'pill', 'Close');
+    close.style.marginTop = '10px';
+    close.onclick = () => { solo.textContent = ''; $('q').value = ''; };
+    card.appendChild(close);
+    solo.appendChild(card);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+
+/* ---------------- full-screen viewer ---------------- */
+
+const lb = { list: [], i: 0, base: '' };
+
+function openLightbox(list, i, base) {
+  lb.list = list; lb.i = i; lb.base = base;
+  showLb();
+  $('lb').classList.add('on');
+}
+
+function closeLb() {
+  $('lb').classList.remove('on');
+  $('lbstage').textContent = '';
+}
+
+function showLb() {
+  const m = lb.list[lb.i];
+  const stage = $('lbstage'); stage.textContent = '';
+  if (m.kind === 'photo') {
+    const img = el('img'); img.referrerPolicy = 'no-referrer'; img.alt = '';
+    img.src = m.view;
+    // Show the quick version first, then swap in the full-size one.
+    img.onload = (() => { let once = false; return () => { if (!once && lb.list[lb.i] === m) { once = true; img.src = m.full; } }; })();
+    stage.appendChild(img);
+  } else {
+    const v = el('video'); v.controls = true; v.playsInline = true; v.autoplay = true;
+    v.setAttribute('referrerpolicy', 'no-referrer');
+    v.poster = m.poster; v.src = m.view; if (m.loop) { v.loop = true; v.muted = true; }
+    stage.appendChild(v);
+  }
+  const many = lb.list.length > 1;
+  $('lbcount').textContent = many ? (lb.i + 1) + ' / ' + lb.list.length : '';
+  $('lbprev').hidden = !many || lb.i === 0;
+  $('lbnext').hidden = !many || lb.i === lb.list.length - 1;
+}
+
+function stepLb(d) {
+  const j = lb.i + d;
+  if (j < 0 || j >= lb.list.length) return;
+  lb.i = j; showLb();
+}
+
+async function downloadLb() {
+  const m = lb.list[lb.i];
+  const btn = $('lbdl'); btn.textContent = 'Saving…';
+  try {
+    const r = await fetch(m.full, { referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error(r.status);
+    const blob = await r.blob();
+    const ext = m.kind === 'video' ? 'mp4' : (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = lb.base + (lb.list.length > 1 ? '-' + (lb.i + 1) : '') + '.' + ext;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } catch (e) {
+    // Browser blocked the direct save: open the full-size file so it can be saved from there.
+    window.open(m.full, '_blank', 'noreferrer');
+  }
+  btn.textContent = '⬇ Download';
+}
+
+$('lbprev').onclick = e => { e.stopPropagation(); stepLb(-1); };
+$('lbnext').onclick = e => { e.stopPropagation(); stepLb(1); };
+$('lbclose').onclick = e => { e.stopPropagation(); closeLb(); };
+$('lbdl').onclick = e => { e.stopPropagation(); downloadLb(); };
+$('lbstage').onclick = e => { if (e.target === e.currentTarget) closeLb(); };
+document.addEventListener('keydown', e => {
+  if (!$('lb').classList.contains('on')) return;
+  if (e.key === 'Escape') closeLb();
+  else if (e.key === 'ArrowLeft') stepLb(-1);
+  else if (e.key === 'ArrowRight') stepLb(1);
+});
+(() => {
+  let x0 = null, y0 = 0;
+  const lbEl = $('lb');
+  lbEl.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  lbEl.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepLb(dx < 0 ? 1 : -1);
+    else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) closeLb();   // swipe down to close
+  });
+})();
+
+$('back').onclick = () => {
+  nav('replace', {});
+  showDays(state.days.length ? state.days : null);
+};
+$('readtoggle').onclick = () => {
+  const d = state.days.find(x => x.day === state.day);
+  if (d) setRead(d.day, !d.read);
+};
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
+  state.mode = b.dataset.m; store.set('mode2', state.mode); renderDay(); window.scrollTo(0, 0);
+});
+document.querySelectorAll('#types button').forEach(b => b.onclick = () => {
+  state.type = b.dataset.t; store.set('type', state.type); renderDay(); window.scrollTo(0, 0);
+});
+$('lookup').onsubmit = e => {
+  e.preventDefault();
+  const v = $('q').value.trim();
+  if (!v) return;
+  $('q').blur();
+  if (/(x|twitter)\.com\/\w+\/status\/\d+/i.test(v) || /^\d{8,25}$/.test(v)) lookup(v);
+  else showSearch(v);
+};
+$('savedbtn').onclick = () => showSaved();
+
+function onHistory(st) {
+  st = st || {};
+  if (st.day) openDay(st.day, 'none');
+  else if (st.view === 'saved') showSaved('none');
+  else if (st.view === 'search' && st.q) showSearch(st.q, 'none');
+  else showDays(state.days.length ? state.days : null);
+}
+if (BOOT.app) window.addEventListener('popstate', e => onHistory(e.state));
+else { try { google.script.history.setChangeHandler(e => onHistory(e.state)); } catch (e) {} }
+
+// ⟳ and coming back to the app after a while both check for new digests.
+let loadedAt = 0;
+function loadDays(then) {
+  call('apiDays', [BOOT.key], days => { state.days = days; loadedAt = Date.now(); then(days); });
+}
+$('refresh').onclick = () => { setStatus('Checking…'); loadDays(days => { if (state.view === 'days') showDays(days); }); };
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.view === 'days' && Date.now() - loadedAt > 15 * 60000) {
+    loadDays(days => { if (state.view === 'days') showDays(days); });
+  }
+});
+
+function start() {
+  if (BOOT.post) { $('q').value = BOOT.post; lookup(BOOT.post); }
+  // Load the day list first; jump straight to a day if the link asked for one.
+  loadDays(days => {
+    const want = BOOT.day && days.find(d => d.day === String(BOOT.day));
+    if (want) openDay(want.day, 'none'); else showDays(days);
+  });
+}
+
+/** Reads a Reader link: https://script.google.com/macros/s/ID/exec?k=KEY */
+function parseLink(v) {
+  try {
+    const u = new URL(String(v).trim());
+    const k = u.searchParams.get('k');
+    if (!/^script\.google(usercontent)?\.com$/.test(u.hostname) || !/\/exec$/.test(u.pathname) || !k) return null;
+    return { api: u.origin + u.pathname, key: k };
+  } catch (e) { return null; }
+}
+
+if (BOOT.app) {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  $('signform').onsubmit = e => {
+    e.preventDefault();
+    const c = parseLink($('signlink').value);
+    if (!c) { $('signerr').textContent = 'That doesn\'t look like a Reader link. It should end in /exec?k= and a long code.'; return; }
+    $('signerr').textContent = 'Checking…';
+    BOOT.api = c.api; BOOT.key = c.key;
+    rpc('apiDays', [c.key], () => {
+      try { localStorage.setItem('conn', JSON.stringify(c)); } catch (e2) {}
+      location.reload();
+    }, err => { $('signerr').textContent = err.message; });
+  };
+  const out = el('button', 'smalllink', 'Disconnect this device');
+  out.onclick = () => {
+    if (!confirm('Disconnect this device? You\'ll need your Reader link to connect again.')) return;
+    try { localStorage.removeItem('conn'); } catch (e) {}
+    location.reload();
+  };
+  if (BOOT.api && BOOT.key) { document.body.appendChild(out); start(); } else signIn();
+} else {
+  start();
+}
+</script>
+</body>
+</html>
