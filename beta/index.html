@@ -73,7 +73,10 @@
     background: var(--card); cursor: pointer; white-space: nowrap; flex: none; }
   .streams button.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
   .stag { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px;
-    border-radius: 999px; background: var(--selbg); color: var(--accent); margin-left: 8px; vertical-align: 2px; white-space: nowrap; }
+    border-radius: 999px; background: var(--selbg); color: var(--accent); white-space: nowrap; flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+  .dayname { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .dayname .dn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 
   /* Day list */
   .daylist, .rows { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
@@ -807,7 +810,8 @@ function dayRow(d) {
   dot.onclick = e => { e.stopPropagation(); setRead(d.stream, d.day, !d.read); };
   row.appendChild(dot);
   const info = el('div', 'dayinfo');
-  const name = el('div', 'dayname', dayName(d.day));
+  const name = el('div', 'dayname');
+  name.appendChild(el('span', 'dn', dayName(d.day)));
   if (state.stream === 'all') name.appendChild(el('span', 'stag', streamName(d.stream)));
   info.appendChild(name);
   const bits = [];
