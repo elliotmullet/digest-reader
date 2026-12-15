@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<base target="_blank">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1114">
+<title>Reader</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<style>
+  :root {
+    --bg: #0f1114; --card: #171a1f; --line: #262a31; --text: #e7e9ea;
+    --muted: #8b939c; --accent: #4aa8f0; --warn: #f0b44a; --hover: #1d2128; --bar: #12151a;
+    --selbg: #13263a; --on-accent: #0f1114;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f5f7; --card: #fff; --line: #e3e6ea; --text: #15181c; --muted: #5f6873;
+            --accent: #1a73c9; --warn: #a86b00; --hover: #eef1f5; --bar: #fff; --selbg: #e5f0fb; --on-accent: #fff; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; color: inherit; }
+
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+    border-bottom: 1px solid var(--line); padding: 10px 14px; }
+  .hwrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .top { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+  h1 { font-size: 19px; margin: 0; flex: 1; letter-spacing: -.01em; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { font-size: 14px; border: 1px solid var(--line); background: var(--card);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+  .pill.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pill:disabled { opacity: .45; cursor: default; }
+  .back { border: 0; background: none; cursor: pointer; font-size: 22px; padding: 0 6px 0 0; color: var(--accent); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; background: var(--card); padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+  .lookup { display: flex; gap: 8px; }
+  .lookup input, .find { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 9px 12px;
+    border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .find { width: 100%; margin-bottom: 12px; }
+
+  main { max-width: 720px; margin: 0 auto; padding: 12px 12px 96px; }
+  body.reading main { padding-bottom: 40px; }
+
+  /* Bottom bar */
+  nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center;
+    border-top: 1px solid var(--line); background: var(--bar); padding: 4px 6px max(8px, env(safe-area-inset-bottom)); }
+  nav.tabs .in { display: flex; width: 100%; max-width: 720px; }
+  nav.tabs button { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 3px; min-height: 56px; border: 0; background: none; cursor: pointer;
+    color: var(--muted); font-size: 12px; }
+  nav.tabs button.on { color: var(--accent); font-weight: 700; }
+  nav.tabs .badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; }
+  body.reading nav.tabs { display: none; }
+
+  /* Stream pills */
+  .streams { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .streams::-webkit-scrollbar { display: none; }
+  .streams button { height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; border: 1px solid var(--line);
+    background: var(--card); cursor: pointer; white-space: nowrap; flex: none; }
+  .streams button.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .stag { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px;
+    border-radius: 999px; background: var(--selbg); color: var(--accent); margin-left: 8px; vertical-align: 2px; white-space: nowrap; }
+
+  /* Day list */
+  .daylist, .rows { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .dayrow { display: flex; align-items: center; gap: 12px; padding: 14px 14px; cursor: pointer;
+    border-top: 1px solid var(--line); }
+  .dayrow:first-child { border-top: 0; }
+  .dayrow:hover { background: var(--hover); }
+  .dot { width: 22px; height: 22px; flex: none; border: 0; background: none; cursor: pointer;
+    display: grid; place-items: center; padding: 0; }
+  .dot::after { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
+  .unread .dot::after { background: var(--accent); border-color: var(--accent); }
+  .dayinfo { flex: 1; min-width: 0; }
+  .dayname { font-size: 16px; }
+  .unread .dayname { font-weight: 700; }
+  .daymeta { font-size: 13px; color: var(--muted); }
+  .chev { color: var(--muted); font-size: 18px; }
+  .listhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 4px 10px; }
+  .listhead .counts { font-size: 14px; color: var(--muted); }
+  .caught:empty { display: none; }
+
+  /* Sources screens */
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); min-height: 60px; }
+  .row:first-child { border-top: 0; }
+  .row.link { cursor: pointer; }
+  .row.link:hover { background: var(--hover); }
+  .row.dim { opacity: .55; cursor: default; }
+  .row .ic { width: 36px; height: 36px; border-radius: 10px; background: var(--selbg); color: var(--accent);
+    display: grid; place-items: center; flex: none; }
+  .row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .row .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .newbox { border: 1px solid var(--accent); background: var(--selbg); border-radius: 14px; padding: 12px 14px 4px; margin-bottom: 14px; }
+  .newbox h3 { margin: 0 0 4px; font-size: 15px; }
+  .newbox .row { padding: 10px 0; }
+  .badge-new { font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px;
+    background: var(--accent); color: var(--on-accent); margin-left: 8px; vertical-align: 2px; }
+  h2.grp { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 20px 4px 8px; }
+  .more { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent);
+    padding: 12px; cursor: pointer; font-size: 14px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .filters button { height: 34px; padding: 0 12px; border-radius: 999px; font-size: 14px; border: 1px solid var(--line);
+    background: var(--card); cursor: pointer; }
+  .filters button.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .switch { width: 46px; height: 28px; border-radius: 999px; border: 0; background: var(--line); position: relative;
+    cursor: pointer; flex: none; padding: 0; }
+  .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; transition: left .15s; }
+  .switch[aria-checked="true"] { background: var(--accent); }
+  .switch[aria-checked="true"]::after { left: 21px; }
+  .chipbtn { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px;
+    font-size: 13px; cursor: pointer; white-space: nowrap; flex: none; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+  .panel .title { font-size: 18px; font-weight: 700; }
+  .panel p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  .choice { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; border: 1px solid var(--line);
+    background: var(--card); border-radius: 12px; padding: 12px 14px; cursor: pointer; margin-bottom: 10px; }
+  .choice .rd { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
+  .choice[aria-checked="true"] { border-color: var(--accent); background: var(--selbg); }
+  .choice[aria-checked="true"] .rd { border: 6px solid var(--accent); }
+  .choice b { display: block; font-weight: 600; }
+  .choice span.s { display: block; font-size: 13px; color: var(--muted); }
+  .opts { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 14px 32px; }
+  .opts .chipbtn.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .opts .hint { width: 100%; font-size: 13px; color: var(--muted); }
+  .newstream { display: flex; gap: 8px; width: 100%; }
+  .newstream input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 7px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .check { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); margin: 0 0 14px 32px; }
+  .cta { width: 100%; height: 48px; border-radius: 12px; border: 0; background: var(--accent); color: #fff;
+    font-weight: 700; font-size: 16px; cursor: pointer; }
+  .cta:disabled { opacity: .45; cursor: default; }
+  .err { color: var(--warn); font-size: 14px; min-height: 1.4em; margin-top: 8px; }
+
+  /* Feed */
+  .group { font-size: 14px; font-weight: 700; margin: 22px 4px 8px; display: flex; gap: 8px; align-items: baseline; }
+  .group span { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 10px; }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .head img { width: 36px; height: 36px; border-radius: 50%; flex: none; background: var(--line); }
+  .who { line-height: 1.25; min-width: 0; }
+  .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who span, .meta { color: var(--muted); font-size: 13px; }
+  .text { white-space: pre-wrap; word-break: break-word; }
+  .media { margin-top: 10px; display: grid; gap: 6px; }
+  .media.two { grid-template-columns: 1fr 1fr; }
+  .media img, .media video { width: 100%; max-height: 75vh; object-fit: contain; border-radius: 10px;
+    background: #000; display: block; }
+  .media.two img { aspect-ratio: 1; object-fit: cover; }
+  .media img { cursor: zoom-in; }
+  .quote { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .quote .head img { width: 24px; height: 24px; }
+  .rt { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  #toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 8px 8px 16px;
+    display: flex; gap: 10px; align-items: center; font-size: 14px; z-index: 15; box-shadow: 0 4px 18px rgba(0,0,0,.35);
+    max-width: calc(100vw - 24px); }
+  #toast.plain { padding: 10px 16px; width: max-content; text-align: center; }
+  body.reading #toast { bottom: max(18px, env(safe-area-inset-bottom)); }
+  .faces { display: flex; margin: 0 0 8px; }
+  .faces img { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card); margin-right: -6px; }
+  .text.muted { color: var(--muted); }
+  .quote.repost { margin-top: 2px; }
+  .quote.repost > .head img { width: 30px; height: 30px; }
+  .ctx { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .quote.parent { margin: 0 0 12px; opacity: .85; }
+  .thr { font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
+  .part { margin-top: 12px; padding: 10px 0 0 12px; border-left: 2px solid var(--line); }
+  .part .meta { margin-bottom: 4px; }
+  .foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px;
+    font-size: 13px; color: var(--muted); }
+  .note { margin-top: 10px; font-size: 13px; color: var(--warn); }
+  .art h2 { font-size: 18px; line-height: 1.3; margin: 2px 0 6px; }
+  .art .cover { width: 100%; border-radius: 10px; margin-top: 8px; display: block; }
+  .tag { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .status { text-align: center; color: var(--muted); padding: 30px 10px; }
+  .solo { border-color: var(--accent); }
+  .endbar { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 26px 0 10px; }
+  .endbar .meta { text-align: center; }
+  .endrow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; width: 100%; max-width: 420px; }
+  .endrow .pill { white-space: nowrap; }
+  .endrow .pill:disabled { opacity: .35; cursor: default; }
+
+  .save { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 13px; padding: 0; }
+  .save.on { color: var(--warn); }
+  .linkbtn { border: 0; background: none; cursor: pointer; color: var(--accent); font-size: 13px; padding: 0; }
+  .from { font-size: 12px; color: var(--muted); margin: 14px 4px 4px; }
+  details.topposts { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin: 4px 0 6px; }
+  details.topposts > summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none;
+    display: flex; align-items: center; gap: 8px; }
+  details.topposts > summary::-webkit-details-marker { display: none; }
+  details.topposts > summary::after { content: '▸'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+  details.topposts[open] > summary::after { transform: rotate(90deg); }
+  details.topposts > summary span { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .topbody { padding: 0 10px 4px; }
+  .topbody .card { background: var(--bg); }
+  .artbody { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 17px; line-height: 1.6; }
+  .artbody img { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: 8px 0; }
+  .artbody figure { margin: 12px 0; }
+  .artbody figcaption { font-size: 13px; color: var(--muted); }
+  .artbody blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+  .artbody h2, .artbody h3 { font-size: 18px; line-height: 1.3; margin: 20px 0 6px; }
+  .artbody pre { white-space: pre-wrap; font-size: 14px; }
+  #signin { max-width: 520px; margin: 12vh auto 0; padding: 0 20px; }
+  #signin h2 { font-size: 22px; margin: 0 0 8px; }
+  #signin p { color: var(--muted); line-height: 1.5; }
+  #signin input { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font: inherit; margin: 8px 0 12px; }
+  #signin .err { color: var(--warn); min-height: 1.4em; }
+  .smalllink { display: block; margin: 28px auto 8px; border: 0; background: none; color: var(--muted);
+    font-size: 13px; cursor: pointer; text-decoration: underline; }
+  #lb { position: fixed; inset: 0; background: #000; display: none; z-index: 20;
+    align-items: center; justify-content: center; touch-action: pan-y; user-select: none; }
+  #lb.on { display: flex; }
+  #lbstage { display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
+  #lbstage img, #lbstage video { max-width: 100vw; max-height: 100vh; object-fit: contain; }
+  .lbbar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
+    padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); z-index: 2;
+    background: linear-gradient(rgba(0,0,0,.6), transparent); }
+  .lbbar .sp { flex: 1; }
+  #lbcount { color: #fff; font-size: 14px; }
+  .lbbtn { color: #fff; background: rgba(255,255,255,.16); border: 0; padding: 8px 14px;
+    border-radius: 999px; font: inherit; font-size: 14px; cursor: pointer; }
+  @media (pointer: coarse) { #lbopen { display: none; } }
+  .lbnav { position: fixed; top: 50%; transform: translateY(-50%); z-index: 2; width: 44px; height: 44px;
+    border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 24px; cursor: pointer; }
+  #lbprev { left: 10px; } #lbnext { right: 10px; }
+  .vwrap { position: relative; cursor: zoom-in; }
+  .vwrap .noposter { display: block; height: 220px; background: #000; }
+  .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 60px; height: 60px;
+    border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center;
+    justify-content: center; font-size: 22px; font-weight: 700; pointer-events: none; }
+  .vwrap video { width: 100%; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hwrap">
+    <div class="top">
+      <button class="back" id="back" hidden title="Back" target="_self">&#8249;</button>
+      <h1 id="title">Today</h1>
+      <button class="pill" id="readtoggle" hidden></button>
+      <button class="pill primary" id="installbtn" hidden>Install app</button>
+      <button class="pill" id="refresh" title="Check for new posts" aria-label="Check for new posts">⟳</button>
+    </div>
+    <form class="lookup" id="lookup">
+      <input id="q" type="search" placeholder="Search everything, or paste an x.com link" autocomplete="off" aria-label="Search">
+      <button class="pill">Go</button>
+    </form>
+    <div class="streams" id="streams" role="tablist" aria-label="Streams" hidden></div>
+    <div class="controls" id="controls" hidden>
+      <div class="seg" id="modes">
+        <button data-m="group">By account</button><button data-m="old">Oldest</button><button data-m="new">Newest</button>
+      </div>
+      <div class="seg" id="types">
+        <button data-t="all">All</button><button data-t="x">X</button><button data-t="article">Articles</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div id="signin" hidden>
+  <h2 id="signtitle">Connect your Reader</h2>
+  <p>Paste your Reader link. To get it, run <b>showLinks</b> in the script and copy the line that starts with “Reader:”.
+     It's saved on this device only.</p>
+  <form id="signform">
+    <input id="signlink" type="text" placeholder="https://script.google.com/macros/s/…/exec?k=…" autocomplete="off" required>
+    <div class="err" id="signerr"></div>
+    <button class="pill primary">Connect</button>
+  </form>
+</div>
+
+<main>
+  <div id="solo"></div>
+  <div id="view"></div>
+  <div id="status" class="status">Loading…</div>
+</main>
+
+<nav class="tabs" id="tabs" aria-label="Sections">
+  <div class="in">
+    <button data-tab="today"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Today</span></button>
+    <button data-tab="articles"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></svg><span>Articles</span></button>
+    <button data-tab="saved"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span>Saved</span></button>
+    <button data-tab="sources"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg><span>Sources</span><span class="badge" id="srcbadge" hidden></span></button>
+  </div>
+</nav>
+
+<div id="lb">
+  <div class="lbbar"><span id="lbcount"></span><span class="sp"></span>
+    <button class="lbbtn" id="lbopen" title="Open in a new tab">↗ New tab</button>
+    <button class="lbbtn" id="lbdl">⬇ Download</button><button class="lbbtn" id="lbclose">✕</button></div>
+  <button class="lbnav" id="lbprev" aria-label="Previous">‹</button>
+  <div id="lbstage"></div>
+  <button class="lbnav" id="lbnext" aria-label="Next">›</button>
+</div>
+
+<script id="boot" type="application/json"><?!= boot ?></script>
+<script>
+/* The app talks to the script over the web using the Reader link saved on
+   this device. The beta (under /beta/) keeps its own saved settings, so it
+   never mixes with the daily app on the same site. */
+const $ = id => document.getElementById(id);
+const NS = /\/beta\//.test(location.pathname) ? 'beta:' : '';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(NS + k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(NS + k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(NS + k); } catch (e) {} },
+  json(k) { try { return JSON.parse(localStorage.getItem(NS + k) || 'null'); } catch (e) { return null; } }
+};
+const BOOT = (() => {
+  try { return Object.assign({ app: false }, JSON.parse($('boot').textContent)); } catch (e) {}
+  const conn = store.json('conn');
+  const qs = new URLSearchParams(location.search);
+  return { app: true, api: conn && conn.api, key: conn && conn.key, post: qs.get('post') || '' };
+})();
+const APP_NAME = NS ? 'Reader beta' : 'Reader';
+document.title = APP_NAME;
+const state = { home: null, stream: store.get('stream', 'all'), cur: null, items: [], mode: store.get('mode2', 'group'),
+                type: store.get('type', 'all'), list: store.get('list', 'unread'), view: 'today', sources: null,
+                dfilter: 'all', dfind: '' };
+
+// Browser history: new screens push (so the phone's Back works); moving
+// sideways or returning to a main tab replaces, so history doesn't pile up.
+function nav(how, st, query) {
+  if (how !== 'push' && how !== 'replace') return;
+  if (!BOOT.app) { try { google.script.history[how](st, query || {}); } catch (e) {} return; }
+  const q = new URLSearchParams(query || {}).toString();
+  try { history[how + 'State'](st, '', location.pathname + (q ? '?' + q : '')); } catch (e) {}
+}
+
+/** Calls a script function. args[0] is always the access key. */
+function rpc(fn, args, ok, fail) {
+  fail = fail || (err => setStatus('Something went wrong: ' + err.message));
+  if (!BOOT.app) {
+    const r = google.script.run.withSuccessHandler(ok || (() => {})).withFailureHandler(fail);
+    r[fn].apply(r, args);
+    return;
+  }
+  const url = BOOT.api + '?api=' + encodeURIComponent(fn) + '&k=' + encodeURIComponent(BOOT.key) +
+              '&a=' + encodeURIComponent(JSON.stringify(args.slice(1)));
+  fetch(url)
+    .then(r => r.json())
+    .then(res => {
+      if (res.ok) { if (ok) ok(res.data); return; }
+      if (res.auth) { signIn('That link\'s key no longer works (it may have been changed). Paste your current Reader link.'); return; }
+      fail(new Error(res.error || 'Unknown error'));
+    })
+    .catch(err => fail(new Error(navigator.onLine === false ? 'You\'re offline.' : 'Couldn\'t reach the script (' + err.message + ').')));
+}
+
+function call(fn, args, ok) { rpc(fn, args, ok); }
+
+function signIn(msg) {
+  $('signin').hidden = false;
+  $('signtitle').textContent = 'Connect your ' + APP_NAME;
+  document.querySelector('header').hidden = true;
+  document.querySelector('main').hidden = true;
+  $('tabs').hidden = true;
+  $('signerr').textContent = msg || '';
+}
+
+function setStatus(t) { $('status').hidden = !t; $('status').textContent = t || ''; }
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function btn(cls, text, onclick) {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  if (onclick) b.onclick = onclick;
+  return b;
+}
+
+function toast(msg, ms) {
+  const old = $('toast'); if (old) old.remove();
+  const t = el('div', 'plain', msg); t.id = 'toast';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms || 4000);
+}
+
+function linkify(node, text) {
+  String(text || '').split(/(https?:\/\/[^\s]+)/g).forEach(part => {
+    if (/^https?:\/\//.test(part)) {
+      const a = el('a', null, part.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60));
+      a.href = part; a.rel = 'noreferrer';
+      node.appendChild(a);
+    } else if (part) node.appendChild(document.createTextNode(part));
+  });
+}
+
+function fmtTime(s) {
+  const d = new Date(s);
+  return isNaN(d) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function dayDate(day) {
+  const s = String(day);
+  return new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+}
+
+function dayName(day, long) {
+  const d = dayDate(day), today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - d) / 864e5);
+  const base = d.toLocaleDateString([], long
+    ? { weekday: 'long', month: 'long', day: 'numeric' }
+    : { weekday: 'short', month: 'short', day: 'numeric' });
+  return diff === 0 ? 'Today · ' + base : diff === 1 ? 'Yesterday · ' + base : base;
+}
+
+function whenText(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const that = new Date(d); that.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - that) / 864e5);
+  return diff === 0 ? 'today' : diff === 1 ? 'yesterday' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function streamName(id) {
+  const s = state.home && state.home.streams.find(x => x.id === id) ||
+            state.sources && state.sources.streams.find(x => x.id === id);
+  return s ? s.name : id;
+}
+
+/* ---------------- rendering posts ---------------- */
+
+function photoUrl(src, size) { return src + (src.indexOf('?') < 0 ? '?name=' + size : ''); }
+
+function mediaBlock(list, fallbackUrl) {
+  if (!list || !list.length) return null;
+  const box = el('div', 'media' + (list.length > 1 ? ' two' : ''));
+  const gallery = list.filter(m => m.kind === 'photo' || (m.mp4 && m.mp4.length)).map(m => ({
+    kind: m.kind === 'photo' ? 'photo' : 'video',
+    view: m.kind === 'photo' ? photoUrl(m.src, 'large') : m.mp4[0].url,
+    full: m.kind === 'photo' ? photoUrl(m.src, 'orig') : m.mp4[0].url,
+    poster: m.poster || '', loop: m.kind === 'gif'
+  }));
+  const base = (fallbackUrl.match(/x\.com\/(\w+)\/status\/(\d+)/) || []).slice(1).join('-') || 'media';
+  let g = 0;
+  list.forEach(m => {
+    if (m.kind === 'photo') {
+      const at = g++;
+      const img = el('img');
+      img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+      img.src = photoUrl(m.src, 'large'); img.alt = m.alt || '';
+      img.onclick = () => openLightbox(gallery, at, base);
+      box.appendChild(img);
+    } else if (m.mp4 && m.mp4.length) {
+      const at = g++;
+      const w = el('div', 'vwrap');
+      w.title = m.kind === 'gif' ? 'Play GIF' : 'Play video';
+      const img = el('img');
+      img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.alt = '';
+      if (m.poster) img.src = photoUrl(m.poster, 'large'); else img.className = 'noposter';
+      w.appendChild(img);
+      w.appendChild(el('div', 'play', m.kind === 'gif' ? 'GIF' : '▶'));
+      w.onclick = () => openLightbox(gallery, at, base);
+      box.appendChild(w);
+    } else {
+      const a = el('a'); a.href = fallbackUrl; a.rel = 'noreferrer';
+      const img = el('img'); img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+      img.src = m.poster || m.src || ''; img.style.cursor = 'pointer';
+      a.appendChild(img);
+      box.appendChild(a);
+      box.appendChild(el('div', 'meta', m.hls ? '▶ Stream only (open on X)' : '▶ Video: tap to open on X'));
+    }
+  });
+  return box;
+}
+
+function postHead(d, small) {
+  const h = el('div', 'head');
+  if (d.avatar) { const i = el('img'); i.src = d.avatar; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer'; h.appendChild(i); }
+  const w = el('div', 'who');
+  w.appendChild(el('b', null, d.name || d.user));
+  w.appendChild(el('span', null, '@' + d.user + (d.created && !small ? ' · ' + fmtTime(d.created) : '')));
+  h.appendChild(w);
+  return h;
+}
+
+function postBody(box, d) {
+  const t = el('div', 'text'); linkify(t, d.text); box.appendChild(t);
+  const m = mediaBlock(d.media, d.url); if (m) box.appendChild(m);
+  if (d.quoted) {
+    const q = el('div', 'quote');
+    q.appendChild(postHead(d.quoted, true));
+    const full = () => {
+      const qt = el('div', 'text'); linkify(qt, d.quoted.text); q.appendChild(qt);
+      const qm = mediaBlock(d.quoted.media, d.quoted.url); if (qm) q.appendChild(qm);
+    };
+    if (shown && shown.has(d.quoted.id)) {
+      const t = String(d.quoted.text || '');
+      q.appendChild(el('div', 'text muted', t.length > 120 ? t.slice(0, 117).trim() + '…' : t));
+      const more = btn('linkbtn', 'Show full post (shown earlier)');
+      more.onclick = () => { q.removeChild(q.lastChild); q.removeChild(q.lastChild); full(); };
+      q.appendChild(more);
+    } else {
+      full();
+    }
+    box.appendChild(q);
+  }
+  if (d.truncated) {
+    const n = el('div', 'note', 'Long post. X only shares the first part. ');
+    const a = el('a', null, 'Read the rest on X'); a.href = d.url; a.rel = 'noreferrer';
+    n.appendChild(a); box.appendChild(n);
+  } else if (d.fromDigest) {
+    box.appendChild(el('div', 'note', 'Shown from Digest\'s copy. X\'s full version wasn\'t available.'));
+  }
+}
+
+function sameUser(a, b) { return !!a && !!b && a.toLowerCase() === b.toLowerCase(); }
+
+function fillPost(box, d) {
+  const to = d.replyTo && d.replyTo.user;
+  if (to && !sameUser(to, d.user) && !(d.thread && d.thread.length)) {
+    box.appendChild(el('div', 'ctx', '↩ Replying to @' + to));
+    if (d.parent) {
+      const p = el('div', 'quote parent');
+      p.appendChild(postHead(d.parent, true));
+      postBody(p, d.parent);
+      box.appendChild(p);
+    }
+  }
+  const parts = d.thread || [];
+  const n = parts.length + 1;
+  if (parts.length) box.appendChild(el('div', 'thr', '🧵 Thread · ' + n + (d.threadCut ? '+' : '') + ' posts'));
+  box.appendChild(postHead(d));
+  if (parts.length) box.appendChild(el('div', 'meta', '1/' + n));
+  postBody(box, d);
+  parts.forEach((p, i) => {
+    const w = el('div', 'part');
+    w.appendChild(el('div', 'meta', (i + 2) + '/' + n + (p.created ? ' · ' + fmtTime(p.created) : '')));
+    postBody(w, p);
+    const a = el('a', 'meta', 'Open part on X ↗'); a.href = p.url; a.rel = 'noreferrer';
+    w.appendChild(a);
+    box.appendChild(w);
+  });
+  if (d.threadCut) {
+    const c = el('div', 'note', 'Thread was too long to store in full. ');
+    const a = el('a', null, 'Read the rest on X'); a.href = (parts.length ? parts[parts.length - 1] : d).url; a.rel = 'noreferrer';
+    c.appendChild(a); box.appendChild(c);
+  }
+}
+
+function renderX(d, solo, it) {
+  const c = el('article', 'card' + (solo ? ' solo' : ''));
+  const others = d.rtAll || [];
+  if (d.rtBy && others.length > 1) {
+    c.appendChild(el('div', 'rt', '🔁 Reposted by ' + names(others)));
+    const faces = el('div', 'faces');
+    others.forEach(r => {
+      if (!r.avatar) return;
+      const im = el('img'); im.src = r.avatar; im.alt = ''; im.title = r.name || r.user; im.referrerPolicy = 'no-referrer';
+      faces.appendChild(im);
+    });
+    if (faces.childNodes.length) c.appendChild(faces);
+    const inner = el('div', 'quote repost');
+    fillPost(inner, d);
+    c.appendChild(inner);
+  } else if (d.rtBy) {
+    c.appendChild(el('div', 'rt', '🔁 Reposted'));
+    c.appendChild(postHead({ name: d.rtBy.name, user: d.rtBy.user, avatar: d.rtBy.avatar }));
+    const inner = el('div', 'quote repost');
+    fillPost(inner, d);
+    c.appendChild(inner);
+  } else {
+    if (others.length) c.appendChild(el('div', 'rt', '🔁 Also reposted by ' + names(others)));
+    fillPost(c, d);
+  }
+  if (shown) { shown.add(d.id); if (d.quoted) shown.add(d.quoted.id); }
+  const f = el('div', 'foot');
+  if (typeof d.likes === 'number') f.appendChild(el('span', null, '♥ ' + d.likes.toLocaleString()));
+  if (typeof d.replies === 'number') f.appendChild(el('span', null, '💬 ' + d.replies.toLocaleString()));
+  const open = el('a', null, 'Open on X ↗'); open.href = d.url; open.rel = 'noreferrer'; f.appendChild(open);
+  if (it) f.appendChild(saveBtn(it));
+  c.appendChild(f);
+  return c;
+}
+
+function saveBtn(it) {
+  const b = btn('save');
+  b.dataset.key = it.key;
+  b._item = it;
+  paintSave(b, !!it.saved);
+  b.onclick = () => {
+    const on = !it.saved;
+    setSaved(it.key, on);
+    rpc('apiSave', [BOOT.key, it.key, on, it.stream || ''], null,
+        err => { setSaved(it.key, !on); alert('Couldn\'t update: ' + err.message); });
+  };
+  return b;
+}
+
+function paintSave(b, on) { b.classList.toggle('on', on); b.textContent = on ? '★ Saved' : '☆ Save'; }
+
+function setSaved(key, on) {
+  savedNow.set(key, on);
+  document.querySelectorAll('.save').forEach(b => {
+    if (b.dataset.key !== key) return;
+    b._item.saved = on;
+    paintSave(b, on);
+  });
+  if (state.view === 'day' && state.cur) {
+    const hit = state.items.find(i => i.key === key);
+    const ck = 'day:' + curId();
+    if (hit) { hit.saved = on; data.get(ck).then(c => { if (c) { c.items = state.items; data.put(ck, c); } }); }
+  }
+}
+
+function renderArticle(d, it) {
+  const c = el('article', 'card art');
+  c.appendChild(el('div', 'tag', (d.site || '') + (d.author ? ' · ' + d.author : '')));
+  const h = el('h2'); const a = el('a', null, d.title); a.href = d.url; a.rel = 'noreferrer';
+  h.appendChild(a); c.appendChild(h);
+  const cover = d.image ? el('img', 'cover') : null;
+  if (cover) { cover.src = d.image; cover.loading = 'lazy'; cover.referrerPolicy = 'no-referrer'; c.appendChild(cover); }
+  const ex = d.excerpt ? el('div', 'text', d.excerpt) : null;
+  if (ex) c.appendChild(ex);
+  if (d.basic) c.appendChild(el('div', 'meta', 'Basic card: this kind of source is shown from Digest\'s email.'));
+  const body = el('div', 'artbody'); body.hidden = true;
+  c.appendChild(body);
+  const f = el('div', 'foot');
+  if (d.date) f.appendChild(el('span', null, d.date));
+  const read = btn('linkbtn', 'Read here');
+  let loaded = false;
+  read.onclick = () => {
+    if (!body.hidden) {
+      body.hidden = true; read.textContent = 'Read here';
+      if (cover) cover.hidden = false; if (ex) ex.hidden = false;
+      c.scrollIntoView({ block: 'start' });
+      return;
+    }
+    body.hidden = false; read.textContent = 'Close article';
+    if (loaded) { if (cover) cover.hidden = true; if (ex) ex.hidden = true; return; }
+    body.textContent = 'Loading article…';
+    rpc('apiArticle', [BOOT.key, d.url],
+      res => {
+        body.textContent = '';
+        if (res.error) {
+          body.appendChild(el('div', 'note', res.error + ' Use the title link to read it on the site.'));
+          return;
+        }
+        loaded = true;
+        if (cover) cover.hidden = true;
+        if (ex) ex.hidden = true;
+        body.appendChild(safeArticle(res.html));
+        const end = el('div', 'foot');
+        const orig = el('a', null, 'Open original ↗'); orig.href = d.url; orig.rel = 'noreferrer';
+        end.appendChild(orig);
+        end.appendChild(btn('linkbtn', 'Close article', () => read.onclick()));
+        body.appendChild(end);
+      },
+      err => { body.textContent = ''; body.appendChild(el('div', 'note', 'Couldn\'t load: ' + err.message)); });
+  };
+  const host = (String(d.url).split('/')[2] || '').toLowerCase();
+  if (!/(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vimeo\.com)$/.test(host)) f.appendChild(read);
+  const open = el('a', null, 'Open original ↗'); open.href = d.url; open.rel = 'noreferrer'; f.appendChild(open);
+  if (it) f.appendChild(saveBtn(it));
+  c.appendChild(f);
+  return c;
+}
+
+/** Rebuilds article HTML from scratch, keeping only simple tags and safe links. */
+function safeArticle(html) {
+  const keep = new Set(['P','H2','H3','H4','BLOCKQUOTE','UL','OL','LI','FIGURE','FIGCAPTION','EM','I','STRONG','B','BR','A','IMG','HR','PRE','CODE']);
+  const src = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html').body;
+  const out = document.createDocumentFragment();
+  const walk = (from, to) => from.childNodes.forEach(n => {
+    if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.textContent)); return; }
+    if (n.nodeType !== 1) return;
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|IFRAME|OBJECT|SVG|svg|MATH|FORM)$/.test(n.tagName)) return;
+    if (!keep.has(n.tagName)) { walk(n, to); return; }
+    const e = document.createElement(n.tagName);
+    if (n.tagName === 'A') {
+      const h = n.getAttribute('href') || '';
+      if (/^https?:\/\//i.test(h)) { e.href = h; e.rel = 'noreferrer'; }
+    } else if (n.tagName === 'IMG') {
+      const s = n.getAttribute('src') || '';
+      if (!/^https:\/\//i.test(s)) return;
+      e.src = s; e.alt = n.getAttribute('alt') || ''; e.loading = 'lazy'; e.referrerPolicy = 'no-referrer';
+    }
+    walk(n, e);
+    to.appendChild(e);
+  });
+  walk(src, out);
+  return out;
+}
+
+function renderItem(it) {
+  const c = it.type === 'article' ? renderArticle(it.data, it) : renderX(it.data, false, it);
+  c.dataset.key = it.key;
+  return c;
+}
+
+/* ---------------- screen frame ---------------- */
+
+const TAB_OF = { today: 'today', day: 'today', search: 'today', articles: 'articles', saved: 'saved',
+                 sources: 'sources', digests: 'sources', digest: 'sources', streams: 'sources' };
+
+function chrome(view, title, back) {
+  if (state.view === 'day' && view !== 'day') place.flush();
+  state.view = view;
+  state.back = back || null;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB_OF[view]));
+  document.body.classList.toggle('reading', view === 'day');
+  $('back').hidden = !back;
+  $('title').textContent = title;
+  $('lookup').hidden = !(view === 'today' || view === 'search');
+  $('streams').hidden = view !== 'today';
+  $('controls').hidden = view !== 'day';
+  $('readtoggle').hidden = view !== 'day';
+  $('refresh').hidden = view !== 'today';
+  if (view !== 'today') $('solo').textContent = '';
+  if (view !== 'search') $('q').value = '';
+  $('view').textContent = '';
+  setStatus('');
+  window.scrollTo(0, 0);
+}
+
+function paintBadge() {
+  const n = state.home ? state.home.newSources : 0;
+  $('srcbadge').hidden = !n;
+  $('srcbadge').textContent = n;
+}
+
+/* ---------------- Today: stream days ---------------- */
+
+function showToday(how) {
+  nav(how === undefined ? 'replace' : how, {});
+  chrome('today', 'Today');
+  if (!state.home) { setStatus('Loading…'); return; }
+  drawToday();
+}
+
+function drawToday() {
+  if (state.view !== 'today' || !state.home) return;
+  const home = state.home;
+  if (state.stream !== 'all' && !home.streams.some(s => s.id === state.stream)) state.stream = 'all';
+  paintBadge();
+  // Stream pills with unread counts.
+  const pills = $('streams'); pills.textContent = '';
+  const total = home.streams.reduce((n, s) => n + s.unread, 0);
+  [{ id: 'all', name: 'All', unread: total }].concat(home.streams).forEach(s => {
+    const b = btn(state.stream === s.id ? 'on' : '', s.name + (s.unread ? ' · ' + s.unread : ''));
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(state.stream === s.id));
+    b.onclick = () => { state.stream = s.id; store.set('stream', s.id); drawToday(); };
+    pills.appendChild(b);
+  });
+  pills.hidden = !home.streams.length;
+
+  const view = $('view'); view.textContent = '';
+  if (!home.streams.length) {
+    setStatus('No streams yet. Open Sources to switch on a digest.');
+    return;
+  }
+  if (!home.days.length) { setStatus('Nothing collected yet. New digests arrive each morning.'); return; }
+  setStatus('');
+  const head = el('div', 'listhead');
+  head.appendChild(el('span', 'counts'));
+  const seg = el('div', 'seg');
+  [['unread', 'Unread'], ['all', 'All']].forEach(([v, label]) => {
+    const b = btn(state.list === v ? 'on' : '', label);
+    b.onclick = () => { state.list = v; store.set('list', v); drawToday(); };
+    seg.appendChild(b);
+  });
+  head.appendChild(seg);
+  view.appendChild(head);
+  const mine = home.days.filter(d => state.stream === 'all' || d.stream === state.stream);
+  const shownDays = mine.filter(d => state.list === 'all' || !d.read);
+  const list = el('div', 'daylist');
+  shownDays.forEach(d => list.appendChild(dayRow(d)));
+  list.hidden = !shownDays.length;
+  view.appendChild(list);
+  const unread = mine.filter(d => !d.read).length;
+  head.firstChild.textContent = unread
+    ? unread + ' unread day' + (unread > 1 ? 's' : '')
+    : mine.length + ' day' + (mine.length === 1 ? '' : 's') + ', all read';
+  if (!shownDays.length) view.appendChild(el('div', 'status', mine.length ? 'All caught up. Switch to All to see read days.' : 'Nothing here yet.'));
+}
+
+function dayRow(d) {
+  const row = el('div', 'dayrow' + (d.read ? '' : ' unread'));
+  const dot = btn('dot');
+  dot.title = d.read ? 'Mark unread' : 'Mark read';
+  dot.setAttribute('aria-label', dot.title);
+  dot.onclick = e => { e.stopPropagation(); setRead(d.stream, d.day, !d.read); };
+  row.appendChild(dot);
+  const info = el('div', 'dayinfo');
+  const name = el('div', 'dayname', dayName(d.day));
+  if (state.stream === 'all') name.appendChild(el('span', 'stag', streamName(d.stream)));
+  info.appendChild(name);
+  const bits = [];
+  if (d.x) bits.push(d.x + (d.x > 1 ? ' posts' : ' post') + ' from ' + d.accounts + ' account' + (d.accounts > 1 ? 's' : ''));
+  if (d.articles) bits.push(d.articles + ' article' + (d.articles > 1 ? 's' : ''));
+  if (!d.read && (d.place || place.get(d.stream, d.day))) bits.push('in progress');
+  info.appendChild(el('div', 'daymeta', bits.join(' · ')));
+  row.appendChild(info);
+  row.appendChild(el('span', 'chev', '›'));
+  row.onclick = () => openDay(d.stream, d.day);
+  return row;
+}
+
+function findDay(stream, day) {
+  return state.home ? state.home.days.find(x => x.stream === stream && x.day === String(day)) : null;
+}
+
+function recount() {
+  if (!state.home) return;
+  state.home.streams.forEach(s => { s.unread = state.home.days.filter(d => d.stream === s.id && !d.read).length; });
+  store.set('home', JSON.stringify(state.home));
+}
+
+function setRead(stream, day, read, then) {
+  const d = findDay(stream, day);
+  if (d) { d.read = read; if (read) d.place = null; }
+  if (read) place.forget(stream, String(day));
+  recount();
+  if (state.view === 'day') paintReadToggle();
+  else if (state.view === 'today') drawToday();
+  call('apiSetRead', [BOOT.key, stream, String(day), read], () => { if (then) then(); });
+}
+
+/* ---------------- one stream's day ---------------- */
+
+const curId = () => state.cur ? state.cur.stream + ':' + state.cur.day : '';
+
+function shortDay(day) {
+  return dayDate(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function openDay(stream, day, how) {
+  day = String(day);
+  state.cur = { stream: stream, day: day }; state.shownDay = null;
+  const id = curId();
+  nav(how === undefined ? 'push' : how, { view: 'day', stream: stream, day: day }, { s: stream, day: day });
+  const diff = Math.round((new Date().setHours(0, 0, 0, 0) - dayDate(day)) / 864e5);
+  chrome('day', streamName(stream) + ' · ' + (diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : shortDay(day)),
+         () => { nav('replace', {}); showToday('none'); });
+  paintReadToggle();
+  setStatus('Loading…');
+  const newer = (x, y) => !x ? y : !y ? x : (x.at >= y.at ? x : y);
+  const show = (items, remote) => {
+    state.items = items;
+    setStatus('');
+    renderDay();
+    state.shownDay = id;
+    const p = newer(place.get(stream, day), remote);
+    if (p && place.restore(p)) place.toast();
+  };
+  data.get('day:' + id).then(copy => {
+    if (curId() !== id || state.view !== 'day') return;
+    if (copy) show(copy.items, copy.place);
+    const y0 = window.scrollY;
+    rpc('apiDay', [BOOT.key, stream, day], res => {
+      applySaves(res.items);
+      data.put('day:' + id, res);
+      if (curId() !== id || state.view !== 'day') return;
+      if (!copy) { show(res.items, res.place); return; }
+      if (itemsSig(res.items) !== itemsSig(state.items)) { state.items = res.items; place.rerender(); }
+      const local = place.get(stream, day);
+      if (res.place && res.place.key && (!local || res.place.at > local.at) && Math.abs(window.scrollY - y0) < 40) {
+        if (place.restore(res.place)) place.toast();
+      }
+    }, err => { if (!copy) setStatus('Something went wrong: ' + err.message); });
+  });
+}
+
+function paintReadToggle() {
+  const d = state.cur && findDay(state.cur.stream, state.cur.day);
+  const b = $('readtoggle');
+  b.hidden = !d || state.view !== 'day';
+  if (d) b.textContent = d.read ? 'Mark unread' : 'Mark read';
+}
+
+function sortTime(items, dir) {
+  return items.slice().sort((a, b) => dir * ((Date.parse(a.date) || 0) - (Date.parse(b.date) || 0)));
+}
+
+function groupKey(it) { return (it.type === 'article' ? 'a|' : 'x|') + it.author; }
+
+function groupLabel(it) {
+  const d = it.data || {};
+  if (it.type === 'article') return [d.author || it.author, d.site || ''];
+  if (d.rtBy) return [d.rtBy.name || d.rtBy.user, '@' + d.rtBy.user];
+  return [d.name || it.author, '@' + (d.user || it.author.replace(/^@/, ''))];
+}
+
+/** The same post reposted by several accounts becomes one card listing everyone who reposted it. */
+function mergeReposts(items) {
+  const byPost = new Map();
+  items.forEach(it => {
+    const id = it.data.id;
+    if (it.type !== 'x' || !id) return;
+    if (!byPost.has(id)) byPost.set(id, []);
+    byPost.get(id).push(it);
+  });
+  const drop = new Set();
+  const swap = new Map();
+  byPost.forEach(list => {
+    if (list.length < 2) return;
+    const pos = it => typeof it.data.pos === 'number' ? it.data.pos : 1e9;
+    list.sort((a, b) => pos(a) - pos(b));
+    const base = list.find(it => !it.data.rtBy) || list[0];
+    const who = [];
+    list.forEach(it => {
+      const r = it.data.rtBy;
+      if (r && !who.some(w => w.user.toLowerCase() === r.user.toLowerCase())) who.push(r);
+    });
+    const merged = Object.assign({}, base, {
+      data: Object.assign({}, base.data, { rtAll: who, pos: Math.min.apply(null, list.map(pos)) }),
+      date: list.map(it => it.date).sort()[0]
+    });
+    swap.set(base, merged);
+    list.forEach(it => { if (it !== base) drop.add(it); });
+  });
+  return items.filter(it => !drop.has(it)).map(it => swap.get(it) || it);
+}
+
+function names(list) {
+  const n = list.map(r => r.name || '@' + r.user);
+  return n.length < 3 ? n.join(' and ') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
+}
+
+let shown = null;
+
+function renderDay() {
+  const view = $('view');
+  view.textContent = '';
+  let items = mergeReposts(state.items.filter(it => it.data && (state.type === 'all' || it.type === state.type)));
+  shown = new Set();
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === state.mode));
+  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === state.type));
+  if (!items.length) { setStatus('Nothing in this view.'); return; }
+  setStatus('');
+  const top = topPosts(items);
+  if (top) view.appendChild(top);
+  if (state.mode === 'group') {
+    const groups = new Map();
+    items.forEach(it => {
+      const k = groupKey(it);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(it);
+    });
+    const pos = it => (it.data && typeof it.data.pos === 'number') ? it.data.pos
+                      : (it.type === 'article' ? -1e6 : 0) + (Date.parse(it.date) || 0) / 1e9;
+    Array.from(groups.values())
+      .map(list => ({ list: sortTime(list, 1), first: Math.min.apply(null, list.map(pos)) }))
+      .sort((a, b) => a.first - b.first)
+      .forEach(g => {
+        const [name, sub] = groupLabel(g.list[0]);
+        const h = el('div', 'group', name);
+        h.appendChild(el('span', null, sub + ' · ' + g.list.length));
+        view.appendChild(h);
+        g.list.forEach(it => view.appendChild(renderItem(it)));
+      });
+  } else {
+    sortTime(items, state.mode === 'old' ? 1 : -1).forEach(it => view.appendChild(renderItem(it)));
+  }
+  shown = null;
+  view.appendChild(endBar());
+}
+
+function topPosts(items) {
+  const xs = items.filter(it => it.type === 'x' && typeof it.data.likes === 'number');
+  if (xs.length < 6) return null;
+  const best = xs.slice().sort((a, b) => b.data.likes - a.data.likes).slice(0, 5);
+  const box = el('details', 'topposts');
+  const sum = el('summary', null, '🔥 Top posts');
+  sum.appendChild(el('span', null, 'most liked today · ' + best.length));
+  box.appendChild(sum);
+  const body = el('div', 'topbody');
+  box.appendChild(body);
+  box.addEventListener('toggle', () => {
+    if (box.open && !body.childNodes.length) best.forEach(it => body.appendChild(renderItem(it)));
+  });
+  return box;
+}
+
+function endBar() {
+  const bar = el('div', 'endbar');
+  const days = state.home ? state.home.days.filter(d => d.stream === state.cur.stream) : [];
+  const idx = days.findIndex(d => d.day === state.cur.day);
+  const prev = idx >= 0 ? days[idx + 1] : null;   // older (list is newest first)
+  const next = idx > 0 ? days[idx - 1] : null;
+  bar.appendChild(el('div', 'meta', 'End of ' + streamName(state.cur.stream) + ' · ' + dayName(state.cur.day, true)));
+  const row = el('div', 'endrow');
+  const go = (d, label) => {
+    const b = btn('pill', label);
+    if (d) b.onclick = () => openDay(d.stream, d.day, 'replace'); else b.disabled = true;
+    return b;
+  };
+  row.appendChild(go(prev, prev ? '‹ ' + shortDay(prev.day) : '‹ Previous'));
+  row.appendChild(btn('pill primary', 'Mark read', () => {
+    setRead(state.cur.stream, state.cur.day, true);
+    nav('replace', {});
+    showToday('none');
+  }));
+  row.appendChild(go(next, next ? shortDay(next.day) + ' ›' : 'Next ›'));
+  bar.appendChild(row);
+  return bar;
+}
+
+/* ---------------- copies kept on this device ---------------- */
+
+const data = (() => {
+  const NAME = 'reader-data-v2' + (NS ? '-beta' : ''), mem = new Map();
+  const url = k => location.origin + '/__data' + (NS ? '-beta' : '') + '/' + encodeURIComponent(k);
+  const box = () => ('caches' in window) ? caches.open(NAME).catch(() => null) : Promise.resolve(null);
+  return {
+    get: k => mem.has(k) ? Promise.resolve(mem.get(k)) : box()
+      .then(c => c ? c.match(url(k)) : null)
+      .then(r => r ? r.json() : null)
+      .then(v => { if (v) mem.set(k, v); return v; })
+      .catch(() => null),
+    put: (k, v) => { mem.set(k, v); return box().then(c => c && c.put(url(k), new Response(JSON.stringify(v)))).catch(() => {}); },
+    has: k => mem.has(k) ? Promise.resolve(true) : box().then(c => c ? c.match(url(k)).then(r => !!r) : false).catch(() => false),
+    keep: keys => box().then(c => c && c.keys().then(reqs => Promise.all(reqs.map(r => {
+      const k = decodeURIComponent(r.url.split('/').pop() || '');
+      return keys.has(k) ? null : c.delete(r);
+    })))).catch(() => {}),
+    clear: () => { mem.clear(); store.del('home'); return ('caches' in window) ? caches.delete(NAME).catch(() => {}) : null; }
+  };
+})();
+
+const itemsSig = items => items.map(i => i.key + (i.saved ? '*' : '')).join('|');
+const savedNow = new Map();
+const applySaves = items => { items.forEach(i => { if (savedNow.has(i.key)) i.saved = savedNow.get(i.key); }); return items; };
+
+/** Loads the newest unread days in the background so they open instantly. */
+function prefetch(days) {
+  data.keep(new Set(days.map(d => 'day:' + d.stream + ':' + d.day)));
+  const todo = days.filter(d => !d.read).slice(0, 5);
+  (function next() {
+    const d = todo.shift();
+    if (!d) return;
+    const k = 'day:' + d.stream + ':' + d.day;
+    data.has(k).then(have => {
+      if (have) return next();
+      rpc('apiDay', [BOOT.key, d.stream, d.day], res => { applySaves(res.items); data.put(k, res); next(); }, () => {});
+    });
+  })();
+}
+
+/* ---------------- remember your spot in a day ---------------- */
+
+const place = (() => {
+  let pending = null, timer = null, last = '';
+  const keyFor = (stream, day) => 'place:' + stream + ':' + day;
+  const headerH = () => document.querySelector('header').getBoundingClientRect().height;
+  const cards = () => Array.from(document.querySelectorAll('#view > article[data-key]'));
+
+  function current() {
+    if (state.view !== 'day' || !state.cur || state.shownDay !== curId()) return null;
+    if (window.scrollY < 40) return { key: '', at: Date.now() };
+    const top = headerH() + 4;
+    const c = cards().find(x => x.getBoundingClientRect().bottom > top + 30);
+    if (!c) return null;
+    return { key: c.dataset.key, off: Math.round(top - c.getBoundingClientRect().top), at: Date.now() };
+  }
+  function get(stream, day) {
+    const p = store.json(keyFor(stream, day));
+    return p && p.key ? p : null;
+  }
+  function flush() {
+    if (!pending) return;
+    const p = pending; pending = null; clearTimeout(timer);
+    rpc('apiSetPlace', [BOOT.key, p.stream, p.day, p.place.key ? p.place : null], null, () => {});
+  }
+  function remember() {
+    const p = current();
+    if (!p) return;
+    const { stream, day } = state.cur;
+    if (pending && (pending.stream !== stream || pending.day !== day)) flush();
+    const sig = curId() + ':' + p.key + ':' + Math.round((p.off || 0) / 50);
+    if (sig === last) return;
+    last = sig;
+    if (p.key) store.set(keyFor(stream, day), JSON.stringify(p)); else store.del(keyFor(stream, day));
+    const d = findDay(stream, day); if (d) d.place = p.key ? p : null;
+    pending = { stream: stream, day: day, place: p };
+    clearTimeout(timer); timer = setTimeout(flush, 4000);
+  }
+  function restore(p) {
+    if (!p || !p.key) return false;
+    const c = document.querySelector('#view > article[data-key="' + CSS.escape(p.key) + '"]');
+    if (!c) return false;
+    window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - headerH() - 4 + (p.off || 0));
+    last = '';
+    return true;
+  }
+  function toastBack() {
+    const old = $('toast'); if (old) old.remove();
+    const t = el('div'); t.id = 'toast';
+    t.appendChild(el('span', null, 'Picked up where you left off'));
+    t.appendChild(btn('pill', 'Start at top', () => { window.scrollTo(0, 0); t.remove(); }));
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 6000);
+  }
+  function rerender() {
+    const p = current();
+    renderDay();
+    if (!p || !restore(p)) window.scrollTo(0, 0);
+  }
+  function forget(stream, day) {
+    store.del(keyFor(stream, day));
+    if (pending && pending.stream === stream && pending.day === day) { pending = null; clearTimeout(timer); }
+  }
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    setTimeout(() => { ticking = false; remember(); }, 400);
+  }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { remember(); flush(); } });
+  window.addEventListener('pagehide', () => { remember(); flush(); });
+  return { get, restore, toast: toastBack, rerender, forget, flush };
+})();
+
+/* ---------------- saved, search, articles ---------------- */
+
+function showSaved(how) {
+  nav(how === undefined ? 'replace' : how, { view: 'saved' }, { v: 'saved' });
+  chrome('saved', '★ Saved');
+  setStatus('Loading…');
+  call('apiSaved', [BOOT.key], items => {
+    if (state.view !== 'saved') return;
+    const view = $('view');
+    if (!items.length) { setStatus('Nothing saved yet. Tap ☆ Save on any post or article.'); return; }
+    setStatus('');
+    view.appendChild(el('div', 'listhead', items.length + ' saved'));
+    items.forEach(it => {
+      if (!it.data) return;
+      view.appendChild(el('div', 'from', 'From ' + streamName(it.stream) + ' · ' + dayName(it.build)));
+      view.appendChild(renderItem(it));
+    });
+  });
+}
+
+function showSearch(q, how) {
+  nav(how === undefined ? (state.view === 'search' ? 'replace' : 'push') : how, { view: 'search', q: q });
+  chrome('search', 'Search', () => { nav('replace', {}); showToday('none'); });
+  $('q').value = q;
+  setStatus('Searching…');
+  call('apiSearch', [BOOT.key, q], res => {
+    if (state.view !== 'search') return;
+    const view = $('view');
+    if (!res.items.length) { setStatus('No matches for “' + q + '”.'); return; }
+    setStatus('');
+    view.appendChild(el('div', 'listhead', res.items.length + (res.more ? '+' : '') + ' match' +
+                                           (res.items.length > 1 ? 'es' : '') + (res.more ? ' (newest shown)' : '')));
+    let last = '';
+    res.items.forEach(it => {
+      if (!it.data) return;
+      const g = it.stream + ':' + it.build;
+      if (g !== last) {
+        last = g;
+        const h = el('div', 'group', dayName(it.build));
+        h.appendChild(el('span', null, streamName(it.stream)));
+        view.appendChild(h);
+      }
+      view.appendChild(renderItem(it));
+    });
+  });
+}
+
+function showArticles(how) {
+  nav(how === undefined ? 'replace' : how, { view: 'articles' }, { v: 'articles' });
+  chrome('articles', 'Articles');
+  const p = el('div', 'panel');
+  p.appendChild(el('div', 'title', 'Coming in the next build'));
+  p.appendChild(el('p', null, 'The Articles list, with its own read marks, arrives in Phase 2. Until then, articles from your digests show inside each day on Today.'));
+  $('view').appendChild(p);
+}
+
+/* ---------------- Sources ---------------- */
+
+const ICONS = {
+  streams: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  digests: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+  news: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8"/>',
+  feeds: '<circle cx="6" cy="18" r="2"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/>'
+};
+
+function icon(name) {
+  const s = el('span', 'ic');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+                'stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>';
+  return s;
+}
+
+/** One list row: optional left part, name, sub line, optional right part. */
+function srow(o) {
+  const r = el(o.onclick ? 'button' : 'div', 'row' + (o.onclick ? ' link' : '') + (o.dim ? ' dim' : ''));
+  if (o.onclick) { r.type = 'button'; r.style.cssText = 'width:100%;text-align:left;border-left:0;border-right:0;border-bottom:0;background:none;font:inherit;color:inherit'; r.onclick = o.onclick; }
+  if (o.left) r.appendChild(o.left);
+  const m = el('span', 'main');
+  const n = el('span', 'name', o.name);
+  if (o.isNew) n.appendChild(el('span', 'badge-new', 'NEW'));
+  m.appendChild(n);
+  if (o.sub) m.appendChild(el('span', 'sub', o.sub));
+  if (o.mainClick) { m.style.cursor = 'pointer'; m.onclick = o.mainClick; }
+  r.appendChild(m);
+  if (o.right) r.appendChild(o.right);
+  if (o.onclick) r.appendChild(el('span', 'chev', '›'));
+  return r;
+}
+
+function loadSources(then, quiet) {
+  rpc('apiSources', [BOOT.key], res => {
+    state.sources = res;
+    store.set('sources', JSON.stringify(res));
+    if (state.home) { state.home.newSources = res.sources.filter(s => s.status === 'new').length; paintBadge(); }
+    then(res);
+  }, err => { if (!quiet) setStatus('Something went wrong: ' + err.message); });
+}
+
+function sourcesChanged(res) {
+  state.sources = res;
+  store.set('sources', JSON.stringify(res));
+  if (state.home) { state.home.newSources = res.sources.filter(s => s.status === 'new').length; paintBadge(); }
+}
+
+function digests() { return state.sources ? state.sources.sources.filter(s => s.kind === 'digest') : []; }
+
+function srcSub(s) {
+  if (s.status === 'new') return 'New · first email ' + whenText(s.firstSeen);
+  if (s.sameAs) { const t = digests().find(x => x.id === s.sameAs); return 'Same as ' + (t ? t.name : 'another digest'); }
+  if (s.on) return 'Last email ' + whenText(s.lastSeen) + (s.keepInbox ? ' · stays in inbox' : '');
+  return 'Off · left alone in your inbox';
+}
+
+function showSources(how) {
+  nav(how === undefined ? 'replace' : how, { view: 'sources' }, { v: 'sources' });
+  chrome('sources', 'Sources');
+  if (state.sources) drawSources(); else setStatus('Loading…');
+  loadSources(() => { if (state.view === 'sources') drawSources(); });
+}
+
+function drawSources() {
+  const view = $('view'); view.textContent = ''; setStatus('');
+  const src = state.sources;
+  const find = el('input', 'find'); find.type = 'search'; find.placeholder = 'Find a source'; find.setAttribute('aria-label', 'Find a source');
+  view.appendChild(find);
+  const results = el('div'); view.appendChild(results);
+  const rest = el('div'); view.appendChild(rest);
+  find.oninput = () => {
+    const q = find.value.trim().toLowerCase();
+    results.textContent = '';
+    rest.hidden = !!q;
+    if (!q) return;
+    const hits = src.sources.filter(s => s.name.toLowerCase().indexOf(q) >= 0);
+    if (!hits.length) { results.appendChild(el('div', 'status', 'No source matches “' + find.value.trim() + '”.')); return; }
+    const box = el('div', 'rows');
+    hits.forEach(s => box.appendChild(srow({ name: s.name, sub: 'Digest · ' + srcSub(s), isNew: s.status === 'new',
+                                             onclick: () => showDigest(s.id) })));
+    results.appendChild(box);
+  };
+
+  const fresh = src.sources.filter(s => s.status === 'new');
+  if (fresh.length) {
+    const nb = el('div', 'newbox');
+    nb.appendChild(el('h3', null, fresh.length + ' new source' + (fresh.length > 1 ? 's' : '') + ' found'));
+    fresh.forEach(s => nb.appendChild(srow({ name: s.name, sub: 'Digest · first email ' + whenText(s.firstSeen),
+      right: btn('pill primary', 'Set up', () => showDigest(s.id)) })));
+    rest.appendChild(nb);
+  }
+  const ds = digests();
+  const on = ds.filter(s => s.on).length;
+  const box = el('div', 'rows');
+  box.appendChild(srow({ left: icon('streams'), name: 'Streams',
+    sub: src.streams.length ? src.streams.map(s => s.name).join(' · ') : 'None yet', onclick: () => showStreams() }));
+  box.appendChild(srow({ left: icon('digests'), name: 'Digests',
+    sub: ds.length ? on + ' on · ' + (ds.length - on) + ' off' : 'None found yet', onclick: () => showDigests() }));
+  box.appendChild(srow({ left: icon('news'), name: 'Newsletters', sub: 'Coming in a later build', dim: true }));
+  box.appendChild(srow({ left: icon('feeds'), name: 'Feeds', sub: 'Coming in a later build', dim: true }));
+  rest.appendChild(box);
+  if (BOOT.app) rest.appendChild(btn('smalllink', 'Disconnect this device', disconnect));
+}
+
+/* ---------- Digests list ---------- */
+
+function setSource(id, ch, then) {
+  rpc('apiSetSource', [BOOT.key, id, ch], res => {
+    sourcesChanged(res);
+    if (res.soon) toast('Collecting in about a minute. Tap ⟳ on Today to check.', 5000);
+    loadHome(null, true);
+    if (then) then(res);
+  }, err => { alert('Couldn\'t save: ' + err.message); if (state.view === 'digests') drawDigests(); });
+}
+
+function showDigests(how) {
+  nav(how === undefined ? 'push' : how, { view: 'digests' }, { v: 'digests' });
+  chrome('digests', 'Digests', () => { nav('replace', { view: 'sources' }, { v: 'sources' }); showSources('none'); });
+  state.expanded = new Set();
+  if (state.sources) drawDigests(); else setStatus('Loading…');
+  loadSources(() => { if (state.view === 'digests') drawDigests(true); });
+}
+
+function drawDigests(keepFind) {
+  const view = $('view');
+  const hadFocus = document.activeElement && document.activeElement.classList.contains('find');
+  view.textContent = ''; setStatus('');
+  const ds = digests();
+  const find = el('input', 'find'); find.type = 'search'; find.placeholder = 'Find a digest'; find.setAttribute('aria-label', 'Find a digest');
+  find.value = state.dfind;
+  find.oninput = () => { state.dfind = find.value; drawList(); };
+  view.appendChild(find);
+  const counts = { all: ds.length, on: ds.filter(s => s.on).length, off: ds.filter(s => !s.on && s.status !== 'new').length,
+                   new: ds.filter(s => s.status === 'new').length };
+  const fl = el('div', 'filters');
+  [['all', 'All'], ['on', 'On'], ['off', 'Off'], ['new', 'New']].forEach(([id, label]) => {
+    const b = btn(state.dfilter === id ? 'on' : '', label + ' ' + counts[id]);
+    b.setAttribute('aria-pressed', String(state.dfilter === id));
+    b.onclick = () => { state.dfilter = id; drawDigests(); };
+    fl.appendChild(b);
+  });
+  view.appendChild(fl);
+  const list = el('div'); view.appendChild(list);
+  if (hadFocus) { find.focus(); }
+
+  function drawList() {
+    list.textContent = '';
+    const q = state.dfind.trim().toLowerCase();
+    const pick = ds.filter(s => (!q || s.name.toLowerCase().indexOf(q) >= 0) &&
+      (state.dfilter === 'all' || (state.dfilter === 'on' && s.on) || (state.dfilter === 'new' && s.status === 'new') ||
+       (state.dfilter === 'off' && !s.on && s.status !== 'new')));
+    if (!ds.length) { list.appendChild(el('div', 'status', 'No digests found in Gmail yet. They show up here after the next run.')); return; }
+    if (!pick.length) { list.appendChild(el('div', 'status', 'No digests match.')); return; }
+    const groups = [];
+    state.sources.streams.forEach(st => {
+      const g = pick.filter(s => s.on && s.effStream === st.id);
+      if (g.length) groups.push({ key: st.id, title: st.name + ' stream', list: g });
+    });
+    const off = pick.filter(s => !s.on).sort((a, b) => (b.status === 'new') - (a.status === 'new'));
+    if (off.length) groups.push({ key: 'off', title: 'Off', list: off });
+    groups.forEach(g => {
+      list.appendChild(el('h2', 'grp', g.title + ' · ' + g.list.length));
+      const box = el('div', 'rows');
+      const open = state.expanded.has(g.key);
+      g.list.slice(0, open ? 1e9 : 5).forEach(s => box.appendChild(digestRow(s)));
+      if (!open && g.list.length > 5) box.appendChild(btn('more', 'Show ' + (g.list.length - 5) + ' more', () => { state.expanded.add(g.key); drawList(); }));
+      list.appendChild(box);
+    });
+  }
+  drawList();
+}
+
+function digestRow(s) {
+  const sw = btn('switch');
+  sw.setAttribute('role', 'switch');
+  sw.setAttribute('aria-checked', String(!!s.on));
+  sw.setAttribute('aria-label', 'Collect ' + s.name);
+  sw.onclick = () => {
+    if (s.on) { sw.setAttribute('aria-checked', 'false'); setSource(s.id, s.sameAs ? { sameAs: '' } : { status: 'off' }, () => drawDigests()); }
+    else if (s.stream && s.status !== 'new') { sw.setAttribute('aria-checked', 'true'); setSource(s.id, { status: 'on' }, () => drawDigests()); }
+    else showDigest(s.id);
+  };
+  const right = s.on && !s.sameAs ? btn('chipbtn', streamName(s.stream) + ' ▾', () => showDigest(s.id)) : null;
+  if (right) right.setAttribute('aria-label', 'Change stream for ' + s.name);
+  return srow({ left: sw, name: s.name, sub: srcSub(s), isNew: s.status === 'new', right: right,
+                mainClick: () => showDigest(s.id) });
+}
+
+/* ---------- one digest: set up or change ---------- */
+
+function showDigest(id, how) {
+  const s = digests().find(x => x.id === id);
+  if (!s) { showSources(); return; }
+  nav(how === undefined ? 'push' : how, { view: 'digest', id: id }, { v: 'digest', id: id });
+  chrome('digest', s.status === 'new' ? 'New digest found' : s.name,
+         () => { nav('replace', { view: 'digests' }, { v: 'digests' }); showDigests('none'); });
+  const sel = { choice: s.sameAs ? 'same' : (s.on || s.status === 'new') ? 'add' : 'off',
+                stream: s.stream || '', target: s.sameAs || '', keepInbox: !!s.keepInbox, adding: false };
+  const draw = () => {
+    const view = $('view'); view.textContent = '';
+    const cur = digests().find(x => x.id === id) || s;
+    const p = el('div', 'panel');
+    const t = el('div', 'title', cur.name);
+    if (cur.status === 'new') t.appendChild(el('span', 'badge-new', 'NEW'));
+    p.appendChild(t);
+    const when = d => { const x = new Date(d); return isNaN(x) ? '' : whenText(d) + ' at ' + x.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+    p.appendChild(el('p', null, cur.status === 'new'
+      ? 'First email arrived ' + when(cur.firstSeen) + '. Nothing is collected until you choose below.'
+      : (cur.on ? 'Collected into ' + streamName(cur.effStream) + '. ' + cur.items + ' item' + (cur.items === 1 ? '' : 's') + ' stored. '
+                : 'Off. Its emails are left alone in your inbox. ') + 'Last email ' + when(cur.lastSeen) + '.'));
+    if (cur.lastSubject) p.appendChild(el('p', null, 'Latest subject: “' + cur.lastSubject + '”'));
+    view.appendChild(p);
+
+    const rg = el('div'); rg.setAttribute('role', 'radiogroup'); rg.setAttribute('aria-label', 'What to do with ' + cur.name);
+    const others = digests().filter(x => x.id !== id && x.sameAs !== id && !x.sameAs);
+    [['add', 'Add to a stream', 'Collect it every day from now on'],
+     ['same', 'Same as… (it was renamed)', others.length ? 'Link it to a digest you already have' : 'No other digests to link to yet'],
+     ['off', 'Leave it off', 'Stays in your inbox, untouched']].forEach(([cid, title, sub]) => {
+      const c = btn('choice');
+      c.setAttribute('role', 'radio');
+      c.setAttribute('aria-checked', String(sel.choice === cid));
+      c.appendChild(el('span', 'rd'));
+      const tx = el('span'); tx.appendChild(el('b', null, title)); tx.appendChild(el('span', 's', sub)); c.appendChild(tx);
+      c.onclick = () => { sel.choice = cid; draw(); };
+      if (cid === 'same' && !others.length) c.disabled = true;
+      rg.appendChild(c);
+      if (sel.choice !== cid) return;
+      if (cid === 'add') {
+        const o = el('div', 'opts');
+        state.sources.streams.forEach(st => {
+          const b = btn('chipbtn' + (sel.stream === st.id ? ' on' : ''), st.name, () => { sel.stream = st.id; draw(); });
+          b.setAttribute('aria-pressed', String(sel.stream === st.id));
+          o.appendChild(b);
+        });
+        if (!sel.adding) o.appendChild(btn('chipbtn', '+ New stream…', () => { sel.adding = true; draw(); }));
+        else o.appendChild(newStreamForm(st => { sel.stream = st.id; sel.adding = false; draw(); }, () => { sel.adding = false; draw(); }));
+        rg.appendChild(o);
+        const ck = el('label', 'check');
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = sel.keepInbox; cb.onchange = () => { sel.keepInbox = cb.checked; };
+        ck.appendChild(cb); ck.appendChild(document.createTextNode('Leave its emails in the inbox (labeled, not archived)'));
+        rg.appendChild(ck);
+      } else if (cid === 'same' && others.length) {
+        const o = el('div', 'opts');
+        others.forEach(x => {
+          const b = btn('chipbtn' + (sel.target === x.id ? ' on' : ''), x.name, () => { sel.target = x.id; draw(); });
+          b.setAttribute('aria-pressed', String(sel.target === x.id));
+          o.appendChild(b);
+        });
+        o.appendChild(el('span', 'hint', 'Its posts join that digest’s stream and history, as if the name never changed.'));
+        rg.appendChild(o);
+      }
+    });
+    view.appendChild(rg);
+
+    const target = digests().find(x => x.id === sel.target);
+    const label = sel.choice === 'add' ? (cur.on && !cur.sameAs ? 'Save' : 'Start collecting')
+                : sel.choice === 'same' ? (target ? 'Link to ' + target.name : 'Pick a digest above') : 'Done';
+    const cta = btn('cta', label);
+    cta.disabled = (sel.choice === 'add' && !sel.stream) || (sel.choice === 'same' && !target);
+    const err = el('div', 'err');
+    cta.onclick = () => {
+      let ch;
+      if (sel.choice === 'add') { ch = { stream: sel.stream, status: 'on', keepInbox: sel.keepInbox }; if (cur.sameAs) ch.sameAs = ''; }
+      else if (sel.choice === 'same') ch = { sameAs: sel.target };
+      else ch = cur.sameAs ? { sameAs: '' } : { status: 'off' };
+      cta.disabled = true; cta.textContent = 'Saving…';
+      rpc('apiSetSource', [BOOT.key, id, ch], res => {
+        sourcesChanged(res);
+        loadHome(null, true);
+        nav('replace', { view: 'digests' }, { v: 'digests' });
+        showDigests('none');
+        toast(res.soon ? 'Collecting in about a minute. Tap ⟳ on Today to check.' : 'Saved.', res.soon ? 5000 : 2500);
+      }, e => { cta.disabled = false; cta.textContent = label; err.textContent = e.message; });
+    };
+    view.appendChild(cta);
+    view.appendChild(err);
+  };
+  draw();
+}
+
+/** Inline "+ New stream" form. */
+function newStreamForm(done, cancel) {
+  const f = el('form', 'newstream');
+  const inp = el('input'); inp.placeholder = 'Stream name, like Landscape'; inp.maxLength = 40; inp.setAttribute('aria-label', 'New stream name');
+  const go = btn('chipbtn on', 'Create'); go.type = 'submit';
+  f.appendChild(inp); f.appendChild(go);
+  if (cancel) f.appendChild(btn('chipbtn', 'Cancel', cancel));
+  f.onsubmit = e => {
+    e.preventDefault();
+    const name = inp.value.trim();
+    if (!name) { inp.focus(); return; }
+    go.disabled = true; go.textContent = 'Creating…';
+    rpc('apiNewStream', [BOOT.key, name], res => {
+      state.sources = res;
+      if (state.home && !state.home.streams.some(s => s.id === res.stream.id)) {
+        state.home.streams.push({ id: res.stream.id, name: res.stream.name, days: 0, unread: 0 });
+      }
+      done(res.stream);
+    }, err => { go.disabled = false; go.textContent = 'Create'; alert('Couldn\'t create it: ' + err.message); });
+  };
+  if (cancel) setTimeout(() => inp.focus(), 0);
+  return f;
+}
+
+/* ---------- Streams ---------- */
+
+function showStreams(how) {
+  nav(how === undefined ? 'push' : how, { view: 'streams' }, { v: 'streams' });
+  chrome('streams', 'Streams', () => { nav('replace', { view: 'sources' }, { v: 'sources' }); showSources('none'); });
+  const draw = () => {
+    if (state.view !== 'streams') return;
+    const view = $('view'); view.textContent = ''; setStatus('');
+    const src = state.sources;
+    if (src.streams.length) {
+      const box = el('div', 'rows');
+      src.streams.forEach(st => box.appendChild(srow({ left: icon('streams'), name: st.name,
+        sub: st.days + ' day' + (st.days === 1 ? '' : 's') + ' · ' + st.sources + ' digest' + (st.sources === 1 ? '' : 's'),
+        onclick: () => { state.stream = st.id; store.set('stream', st.id); showToday(); } })));
+      view.appendChild(box);
+    } else view.appendChild(el('div', 'status', 'No streams yet.'));
+    const p = el('div', 'panel'); p.style.marginTop = '14px';
+    p.appendChild(el('div', 'title', 'New stream'));
+    p.appendChild(el('p', null, 'A stream is a topic you read day by day, like Space or Landscape. Point digests at it under Digests.'));
+    const holder = el('div'); holder.style.marginTop = '10px';
+    holder.appendChild(newStreamForm(() => { toast('Stream created.'); draw(); }));
+    p.appendChild(holder);
+    view.appendChild(p);
+  };
+  if (state.sources) draw(); else setStatus('Loading…');
+  loadSources(draw);
+}
+
+/* ---------------- lookup ---------------- */
+
+function lookup(input) {
+  const solo = $('solo');
+  solo.textContent = '';
+  solo.appendChild(el('div', 'status', 'Fetching post…'));
+  call('apiLookup', [BOOT.key, input], res => {
+    solo.textContent = '';
+    if (res.error) { solo.appendChild(el('div', 'card note', res.error)); return; }
+    const card = renderX(res.item.data, true);
+    const close = btn('pill', 'Close', () => { solo.textContent = ''; $('q').value = ''; });
+    close.style.marginTop = '10px';
+    card.appendChild(close);
+    solo.appendChild(card);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+
+/* ---------------- full-screen viewer ---------------- */
+
+const lb = { list: [], i: 0, base: '' };
+
+function openLightbox(list, i, base) {
+  lb.list = list; lb.i = i; lb.base = base;
+  showLb();
+  $('lb').classList.add('on');
+}
+
+function closeLb() {
+  $('lb').classList.remove('on');
+  $('lbstage').textContent = '';
+}
+
+function showLb() {
+  const m = lb.list[lb.i];
+  const stage = $('lbstage'); stage.textContent = '';
+  if (m.kind === 'photo') {
+    const img = el('img'); img.referrerPolicy = 'no-referrer'; img.alt = '';
+    img.src = m.view;
+    img.onload = (() => { let once = false; return () => { if (!once && lb.list[lb.i] === m) { once = true; img.src = m.full; } }; })();
+    stage.appendChild(img);
+  } else {
+    const v = el('video'); v.controls = true; v.playsInline = true; v.autoplay = true;
+    v.setAttribute('referrerpolicy', 'no-referrer');
+    v.poster = m.poster; v.src = m.view; if (m.loop) { v.loop = true; v.muted = true; }
+    stage.appendChild(v);
+  }
+  const many = lb.list.length > 1;
+  $('lbcount').textContent = many ? (lb.i + 1) + ' / ' + lb.list.length : '';
+  $('lbprev').hidden = !many || lb.i === 0;
+  $('lbnext').hidden = !many || lb.i === lb.list.length - 1;
+}
+
+function stepLb(d) {
+  const j = lb.i + d;
+  if (j < 0 || j >= lb.list.length) return;
+  lb.i = j; showLb();
+}
+
+async function downloadLb() {
+  const m = lb.list[lb.i];
+  const b = $('lbdl'); b.textContent = 'Saving…';
+  try {
+    const r = await fetch(m.full, { referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error(r.status);
+    const blob = await r.blob();
+    const ext = m.kind === 'video' ? 'mp4' : (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = lb.base + (lb.list.length > 1 ? '-' + (lb.i + 1) : '') + '.' + ext;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } catch (e) {
+    window.open(m.full, '_blank', 'noreferrer');
+  }
+  b.textContent = '⬇ Download';
+}
+
+$('lbprev').onclick = e => { e.stopPropagation(); stepLb(-1); };
+$('lbnext').onclick = e => { e.stopPropagation(); stepLb(1); };
+$('lbclose').onclick = e => { e.stopPropagation(); closeLb(); };
+$('lbdl').onclick = e => { e.stopPropagation(); downloadLb(); };
+$('lbopen').onclick = e => {
+  e.stopPropagation();
+  let url = lb.list[lb.i].full;
+  const v = $('lbstage').querySelector('video');
+  if (v) {
+    v.pause();
+    const t = Math.floor(v.currentTime * 10) / 10;
+    if (t > 0) url += '#t=' + t;
+  }
+  window.open(url, '_blank', 'noreferrer');
+};
+$('lbstage').onclick = e => { if (e.target === e.currentTarget) closeLb(); };
+document.addEventListener('keydown', e => {
+  if (!$('lb').classList.contains('on')) return;
+  if (e.key === 'Escape') closeLb();
+  else if (e.key === 'ArrowLeft') stepLb(-1);
+  else if (e.key === 'ArrowRight') stepLb(1);
+});
+(() => {
+  let x0 = null, y0 = 0;
+  const lbEl = $('lb');
+  lbEl.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  lbEl.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepLb(dx < 0 ? 1 : -1);
+    else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) closeLb();
+  });
+})();
+
+/* ---------------- wiring ---------------- */
+
+$('back').onclick = () => { if (state.back) state.back(); };
+$('readtoggle').onclick = () => {
+  const d = state.cur && findDay(state.cur.stream, state.cur.day);
+  if (d) setRead(d.stream, d.day, !d.read);
+};
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
+  state.mode = b.dataset.m; store.set('mode2', state.mode); place.rerender();
+});
+document.querySelectorAll('#types button').forEach(b => b.onclick = () => {
+  state.type = b.dataset.t; store.set('type', state.type); place.rerender();
+});
+$('lookup').onsubmit = e => {
+  e.preventDefault();
+  const v = $('q').value.trim();
+  if (!v) return;
+  $('q').blur();
+  if (/(x|twitter)\.com\/\w+\/status\/\d+/i.test(v) || /^\d{8,25}$/.test(v)) { if (state.view !== 'today') showToday(); lookup(v); }
+  else showSearch(v);
+};
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  const t = b.dataset.tab;
+  if (t === 'today') showToday();
+  else if (t === 'articles') showArticles();
+  else if (t === 'saved') showSaved();
+  else showSources();
+});
+
+function onHistory(st) {
+  st = st || {};
+  if (st.view === 'day' && st.stream) openDay(st.stream, st.day, 'none');
+  else if (st.view === 'saved') showSaved('none');
+  else if (st.view === 'search' && st.q) showSearch(st.q, 'none');
+  else if (st.view === 'articles') showArticles('none');
+  else if (st.view === 'sources') showSources('none');
+  else if (st.view === 'digests') showDigests('none');
+  else if (st.view === 'digest' && st.id) showDigest(st.id, 'none');
+  else if (st.view === 'streams') showStreams('none');
+  else showToday('none');
+}
+if (BOOT.app) window.addEventListener('popstate', e => onHistory(e.state));
+else { try { google.script.history.setChangeHandler(e => onHistory(e.state)); } catch (e) {} }
+
+// ⟳ and coming back to the app after a while both check for new days.
+let loadedAt = 0;
+function loadHome(then, quiet) {
+  rpc('apiHome', [BOOT.key], home => {
+    state.home = home; loadedAt = Date.now();
+    store.set('home', JSON.stringify(home));
+    paintBadge();
+    if (then) then(home);
+    else if (state.view === 'today') drawToday();
+    prefetch(home.days);
+  }, err => { if (!quiet) setStatus('Something went wrong: ' + err.message); });
+}
+$('refresh').onclick = () => { setStatus('Checking…'); loadHome(() => { if (state.view === 'today') drawToday(); }); };
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.view === 'today' && Date.now() - loadedAt > 15 * 60000) loadHome();
+});
+
+function start() {
+  const qs = new URLSearchParams(location.search);
+  const want = qs.get('day') && qs.get('s') ? { stream: qs.get('s'), day: qs.get('day') } : null;
+  const copy = store.json('home');
+  if (copy && copy.streams) { state.home = copy; paintBadge(); }
+  state.sources = store.json('sources');
+  if (want) openDay(want.stream, want.day, 'replace');
+  else if (qs.get('v') === 'sources') showSources('replace');
+  else if (qs.get('v') === 'saved') showSaved('replace');
+  else showToday('replace');
+  if (BOOT.post) { $('q').value = BOOT.post; lookup(BOOT.post); }
+  loadHome(() => {
+    if (state.view === 'today') drawToday();
+    else if (state.view === 'day') paintReadToggle();
+  });
+}
+
+/**
+ * Reads a Reader link: https://script.google.com/macros/s/ID/exec?k=KEY
+ * Finds it inside whatever was pasted ("Reader: …", extra spaces, line breaks).
+ */
+function parseLink(v) {
+  const m = String(v || '').replace(/\s+/g, ' ')
+    .match(/https:\/\/script\.google\.com\/[^\s"'<>]*?\/exec\?[^\s"'<>]*/i);
+  if (!m) return null;
+  try {
+    const u = new URL(m[0].replace(/[.,;)\]]+$/, ''));
+    const k = (u.searchParams.get('k') || '').trim();
+    return /^[A-Za-z0-9_-]{8,}$/.test(k) ? { api: u.origin + u.pathname, key: k } : null;
+  } catch (e) { return null; }
+}
+
+function disconnect() {
+  if (!confirm('Disconnect this device? You\'ll need your Reader link to connect again.')) return;
+  store.del('conn'); store.del('sources');
+  data.clear();
+  location.reload();
+}
+
+/* ---------------- install button and install check ---------------- */
+
+let installEvent = null;
+const diag = { bip: false, installed: false };
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installEvent = e; diag.bip = true;
+  $('installbtn').hidden = false;
+  if (window.showDiag) showDiag();
+});
+window.addEventListener('appinstalled', () => { diag.installed = true; $('installbtn').hidden = true; if (window.showDiag) showDiag(); });
+$('installbtn').onclick = async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  try { await installEvent.userChoice; } catch (e) {}
+  installEvent = null; $('installbtn').hidden = true;
+};
+
+/** ?check: shows what this browser sees, to work out install problems. */
+async function runCheck() {
+  document.querySelector('header').hidden = true; $('signin').hidden = true; $('tabs').hidden = true;
+  const view = $('view'); $('status').hidden = true;
+  const box = el('pre'); box.style.cssText = 'white-space:pre-wrap;font-size:13px;line-height:1.5;padding:12px';
+  view.appendChild(el('h2', null, 'Install check')); view.appendChild(box);
+  const lines = [];
+  const add = (k, v) => { lines.push(k + ': ' + v); box.textContent = lines.join('\n'); };
+  window.showDiag = () => add('Install offered by browser (after wait)', diag.bip ? 'YES' : 'no');
+  add('Browser', navigator.userAgent.replace(/^.*?\) /, ''));
+  add('Address', location.href);
+  add('Secure page', String(window.isSecureContext));
+  add('Running as installed app', String(matchMedia('(display-mode: standalone)').matches));
+  add('Links in page now', Array.from(document.querySelectorAll('link')).map(l => l.rel).join(', ') || 'none');
+  const link = document.querySelector('link[rel=manifest]');
+  let man = null;
+  try {
+    const r = await fetch(link.href, { cache: 'no-store' });
+    add('App settings file', r.status + ' ' + (r.headers.get('content-type') || ''));
+    man = await r.json();
+    add('App settings', 'name=' + man.name + ', id=' + man.id + ', start=' + man.start_url + ', scope=' + man.scope);
+  } catch (e) { add('App settings file', 'FAILED ' + e.message); }
+  if (man) for (const ic of man.icons || []) {
+    const url = new URL(ic.src, link.href).href;
+    await new Promise(res => {
+      const im = new Image();
+      im.onload = () => { add('Icon ' + ic.src, im.naturalWidth + 'x' + im.naturalHeight + ' (' + (ic.purpose || 'any') + ')'); res(); };
+      im.onerror = () => { add('Icon ' + ic.src, 'FAILED TO LOAD'); res(); };
+      im.src = url + '?v=' + Date.now();
+    });
+  }
+  if ('serviceWorker' in navigator) {
+    try { await navigator.serviceWorker.register('sw.js'); } catch (e) { add('Helper register', 'FAILED ' + e.message); }
+    const reg = await navigator.serviceWorker.getRegistration();
+    add('Background helper', reg ? (reg.active ? 'active' : reg.installing ? 'installing' : reg.waiting ? 'waiting' : 'registered') + ', scope ' + reg.scope : 'none');
+  } else add('Background helper', 'not supported');
+  add('Install offered by browser (so far)', diag.bip ? 'YES' : 'not yet, waiting 15s…');
+  setTimeout(() => add('Install offered by browser (after 15s)', diag.bip ? 'YES' : 'NO'), 15000);
+}
+
+if (BOOT.app && /[?&]check\b/.test(location.search)) {
+  runCheck();
+} else if (BOOT.app) {
+  if ('serviceWorker' in navigator) {
+    const reg = () => setTimeout(() => navigator.serviceWorker.register('sw.js').catch(() => {}), 1500);
+    if (document.readyState === 'complete') reg(); else window.addEventListener('load', reg);
+  }
+  $('signform').onsubmit = e => {
+    e.preventDefault();
+    const c = parseLink($('signlink').value);
+    if (!c) {
+      $('signerr').textContent = /\/dev\?/.test($('signlink').value)
+        ? 'That\'s the test link (it has /dev in it). Use the one ending in /exec?k= from showLinks.'
+        : 'That doesn\'t look like a Reader link. It should end in /exec?k= and a long code.';
+      return;
+    }
+    $('signerr').textContent = 'Checking…';
+    BOOT.api = c.api; BOOT.key = c.key;
+    rpc('apiHome', [c.key], () => {
+      store.set('conn', JSON.stringify(c));
+      location.reload();
+    }, err => { $('signerr').textContent = err.message; });
+  };
+  if (BOOT.api && BOOT.key) start(); else signIn();
+} else {
+  start();
+}
+</script>
+</body>
+</html>
