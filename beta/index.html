@@ -50,6 +50,17 @@
   .lookup input, .find { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 9px 12px;
     border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
   .find { width: 100%; margin-bottom: 12px; }
+  .findrow { display: flex; gap: 8px; align-items: flex-start; }
+  .findrow .find { flex: 1; }
+  .findrow .pill { height: 41px; }
+  .addform .fl { display: block; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 4px 4px 8px; }
+  .addform .lookup input { font-size: 16px; }
+  .addform { margin-bottom: 14px; }
+  .namefield { width: 100%; font: inherit; font-size: 18px; font-weight: 700; padding: 6px 10px; margin: -6px 0 0 -10px; border-radius: 8px;
+    border: 1px solid transparent; background: transparent; color: var(--text); }
+  .namefield:hover, .namefield:focus { border-color: var(--line); background: var(--bg); outline: none; }
+  .panel.err { color: var(--warn); }
+  .opts .newstream { margin-top: 2px; }
 
   main { max-width: 720px; margin: 0 auto; padding: 12px 12px 96px; }
   body.reading main { padding-bottom: 40px; }
@@ -790,7 +801,8 @@ function renderItem(it) {
 /* ---------------- screen frame ---------------- */
 
 const TAB_OF = { today: 'today', day: 'today', search: 'today', articles: 'articles', saved: 'saved',
-                 sources: 'sources', digests: 'sources', digest: 'sources', streams: 'sources' };
+                 sources: 'sources', digests: 'sources', digest: 'sources', streams: 'sources', kind: 'sources', source: 'sources',
+                 addsource: 'sources' };
 
 /** Desktop shows two panes for Today and Articles. */
 function splitFor(view) {
@@ -804,7 +816,7 @@ function chrome(view, title, back) {
   state.back = back || null;
   const split = splitFor(view);
   const reading = view === 'day' || view === 'article';
-  const tab = view === 'article' ? ({ saved: 'saved', search: 'today' }[state.artFrom] || 'articles') : TAB_OF[view];
+  const tab = view === 'article' ? ({ saved: 'saved', search: 'today', day: 'today' }[state.artFrom] || 'articles') : TAB_OF[view];
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   document.body.classList.toggle('split', split);
   document.body.classList.toggle('reading', reading);
@@ -1438,13 +1450,14 @@ function openArticle(x) {
     a = findArt(it.key);
     if (!a) {
       a = { key: it.key, title: d.title || d.url, url: d.url, site: d.site || '', feed: d.author || it.author || '', label: it.stream || '',
-            image: d.image || '', excerpt: d.excerpt || '', date: it.date || '', addedAt: '', words: 0, read: !!it.read, readAt: '',
-            saved: !!it.saved, text: '', extra: true };
+            image: d.image || '', excerpt: d.excerpt || '', date: it.date || '', addedAt: '', read: !!it.read, readAt: '',
+            saved: !!it.saved, text: d.textState === 'skip' ? 'skip' : '', words: d.words || 0, by: d.by || '', paid: !!d.paid, extra: true };
       state.artExtra.set(a.key, a);
     }
   }
   const from = state.view === 'article' ? state.artFrom : state.view === 'articles' ? 'articles' : state.view;
-  state.artFrom = (from === 'search' || from === 'saved') ? from : 'articles';
+  state.artFrom = (from === 'search' || from === 'saved' || (from === 'day' && state.cur)) ? from : 'articles';
+  if (from === 'day') state.artDay = Object.assign({}, state.cur);
   if (!(state.arts && state.arts.articles.includes(a)) && state.artFrom === 'articles') state.artFrom = 'saved';
   showArticle(a.key, state.view === 'article' ? 'replace' : 'push');
 }
@@ -1493,6 +1506,7 @@ function showArticle(key, how) {
   nav(how === undefined ? 'push' : how, { view: 'article', key: key, from: state.artFrom }, { v: 'article', key: key });
   const back = () => {
     if (state.artFrom === 'saved') { nav('replace', { view: 'saved' }, { v: 'saved' }); showSaved('none'); }
+    else if (state.artFrom === 'day' && state.artDay) { openDay(state.artDay.stream, state.artDay.day, 'replace'); }
     else if (state.artFrom === 'search' && state.lastQ) { nav('replace', { view: 'search', q: state.lastQ }); showSearch(state.lastQ, 'none'); }
     else { nav('replace', { view: 'articles' }, { v: 'articles' }); showArticles('none'); }
   };
@@ -1504,7 +1518,8 @@ function showArticle(key, how) {
   r.appendChild(srcLine(a, true));
   const h = el('h1', 'rtitle', a.title);
   r.appendChild(h);
-  const by = el('div', 'rby', [relTime(a.date || a.addedAt), minutes(a)].filter(Boolean).join(' · '));
+  const byLine = () => [a.by ? 'By ' + a.by : '', relTime(a.date || a.addedAt), minutes(a)].filter(Boolean).join(' · ');
+  const by = el('div', 'rby', byLine());
   r.appendChild(by);
   const body = el('div', 'artbody', 'Loading article…');
   r.appendChild(body);
@@ -1539,7 +1554,13 @@ function showArticle(key, how) {
     if (res.error) { fallback(res.error); return; }
     body.textContent = '';
     body.appendChild(safeArticle(res.html));
-    if (res.words && !a.words) { a.words = res.words; by.textContent = [relTime(a.date || a.addedAt), minutes(a)].filter(Boolean).join(' · '); saveArts(); }
+    if (res.words && !a.words) { a.words = res.words; by.textContent = byLine(); saveArts(); }
+    if (a.paid) {
+      const n = el('div', 'note', 'Paid post: the email only has the preview. ');
+      const o = el('a', null, 'Read the rest on the site ↗'); o.href = a.url; o.rel = 'noreferrer';
+      n.appendChild(o);
+      body.appendChild(n);
+    }
   };
   if (noText(a.url) || a.text === 'skip') { fallback('This link is a video or social post.'); return; }
   data.get('text:' + a.key).then(copy => {
@@ -1665,13 +1686,34 @@ function sourcesChanged(res) {
   if (state.home) { state.home.newSources = res.sources.filter(s => s.status === 'new').length; paintBadge(); }
 }
 
-function digests() { return state.sources ? state.sources.sources.filter(s => s.kind === 'digest') : []; }
+const KINDS = {
+  digest: { one: 'Digest', many: 'Digests', find: 'Find a digest', none: 'No digests found in Gmail yet. They show up here after the next run.' },
+  newsletter: { one: 'Newsletter', many: 'Newsletters', find: 'Find a newsletter',
+                none: 'No Substack newsletters found in Gmail yet. New ones show up here within an hour of their first email.' },
+  feed: { one: 'Feed', many: 'Feeds', find: 'Find a feed', none: 'No feeds yet. Add a blog, news site, YouTube channel, or subreddit.' }
+};
+
+function ofKind(kind) { return state.sources ? state.sources.sources.filter(s => s.kind === kind) : []; }
+function digests() { return ofKind('digest'); }
+function findSource(id) { return state.sources ? state.sources.sources.find(s => s.id === id) : null; }
+
+/** "Articles · Space", "Articles", or "Space stream" */
+function destName(s) {
+  if (s.kind === 'digest' || s.dest === 'stream') return streamName(s.kind === 'digest' ? s.effStream || s.stream : s.stream) + (s.kind === 'digest' ? '' : ' stream');
+  return 'Articles' + (s.stream ? ' · ' + streamName(s.stream) : '');
+}
 
 function srcSub(s) {
   if (s.status === 'new') return 'New · first email ' + whenText(s.firstSeen);
   if (s.sameAs) { const t = digests().find(x => x.id === s.sameAs); return 'Same as ' + (t ? t.name : 'another digest'); }
-  if (s.on) return 'Last email ' + whenText(s.lastSeen) + (s.keepInbox ? ' · stays in inbox' : '');
-  return 'Off · left alone in your inbox';
+  if (s.on && s.problem) return '⚠ ' + s.problem.replace(/^Last check: /, 'Last check: ');
+  if (s.on) {
+    const last = s.kind === 'feed' ? 'Last post ' : 'Last email ';
+    const label = s.kind !== 'digest' && s.dest === 'articles' ? (s.stream ? 'label: ' + streamName(s.stream) : 'no label') + ' · ' : '';
+    return label + (s.lastSeen ? last + whenText(s.lastSeen) : s.kind === 'feed' ? 'No posts yet' : 'Nothing collected yet') +
+           (s.keepInbox ? ' · stays in inbox' : '');
+  }
+  return s.kind === 'feed' ? 'Off · not checked' : 'Off · left alone in your inbox';
 }
 
 function showSources(how) {
@@ -1684,8 +1726,11 @@ function showSources(how) {
 function drawSources() {
   const view = $('view'); view.textContent = ''; setStatus('');
   const src = state.sources;
+  const top = el('div', 'findrow');
   const find = el('input', 'find'); find.type = 'search'; find.placeholder = 'Find a source'; find.setAttribute('aria-label', 'Find a source');
-  view.appendChild(find);
+  top.appendChild(find);
+  top.appendChild(btn('pill primary', '+ Add source', () => showAddSource()));
+  view.appendChild(top);
   const results = el('div'); view.appendChild(results);
   const rest = el('div'); view.appendChild(rest);
   find.oninput = () => {
@@ -1696,8 +1741,8 @@ function drawSources() {
     const hits = src.sources.filter(s => s.name.toLowerCase().indexOf(q) >= 0);
     if (!hits.length) { results.appendChild(el('div', 'status', 'No source matches “' + find.value.trim() + '”.')); return; }
     const box = el('div', 'rows');
-    hits.forEach(s => box.appendChild(srow({ name: s.name, sub: 'Digest · ' + srcSub(s), isNew: s.status === 'new',
-                                             onclick: () => showDigest(s.id) })));
+    hits.forEach(s => box.appendChild(srow({ name: s.name, sub: (KINDS[s.kind] || {}).one + ' · ' + srcSub(s), isNew: s.status === 'new',
+                                             onclick: () => showSource(s.id) })));
     results.appendChild(box);
   };
 
@@ -1705,24 +1750,27 @@ function drawSources() {
   if (fresh.length) {
     const nb = el('div', 'newbox');
     nb.appendChild(el('h3', null, fresh.length + ' new source' + (fresh.length > 1 ? 's' : '') + ' found'));
-    fresh.forEach(s => nb.appendChild(srow({ name: s.name, sub: 'Digest · first email ' + whenText(s.firstSeen),
-      right: btn('pill primary', 'Set up', () => showDigest(s.id)) })));
+    fresh.forEach(s => nb.appendChild(srow({ name: s.name, sub: (KINDS[s.kind] || {}).one + ' · first email ' + whenText(s.firstSeen),
+      right: btn('pill primary', 'Set up', () => showSource(s.id)) })));
     rest.appendChild(nb);
   }
-  const ds = digests();
-  const on = ds.filter(s => s.on).length;
+  const count = kind => {
+    const list = ofKind(kind), on = list.filter(s => s.on).length, fresh = list.filter(s => s.status === 'new').length;
+    const bad = list.filter(s => s.on && s.problem).length;
+    if (!list.length) return kind === 'feed' ? 'Blogs, news, YouTube, Reddit' : 'None found yet';
+    return on + ' on · ' + (list.length - on - fresh) + ' off' + (fresh ? ' · ' + fresh + ' new' : '') + (bad ? ' · ⚠ ' + bad + ' not working' : '');
+  };
   const box = el('div', 'rows');
   box.appendChild(srow({ left: icon('streams'), name: 'Streams',
     sub: src.streams.length ? src.streams.map(s => s.name).join(' · ') : 'None yet', onclick: () => showStreams() }));
-  box.appendChild(srow({ left: icon('digests'), name: 'Digests',
-    sub: ds.length ? on + ' on · ' + (ds.length - on) + ' off' : 'None found yet', onclick: () => showDigests() }));
-  box.appendChild(srow({ left: icon('news'), name: 'Newsletters', sub: 'Coming in a later build', dim: true }));
-  box.appendChild(srow({ left: icon('feeds'), name: 'Feeds', sub: 'Coming in a later build', dim: true }));
+  box.appendChild(srow({ left: icon('digests'), name: 'Digests', sub: count('digest'), onclick: () => showKind('digest') }));
+  box.appendChild(srow({ left: icon('news'), name: 'Newsletters', sub: count('newsletter'), onclick: () => showKind('newsletter') }));
+  box.appendChild(srow({ left: icon('feeds'), name: 'Feeds', sub: count('feed'), onclick: () => showKind('feed') }));
   rest.appendChild(box);
   if (BOOT.app) rest.appendChild(btn('smalllink', 'Disconnect this device', disconnect));
 }
 
-/* ---------- Digests list ---------- */
+/* ---------- a kind's list: Digests, Newsletters, Feeds ---------- */
 
 function setSource(id, ch, then) {
   rpc('apiSetSource', [BOOT.key, id, ch], res => {
@@ -1731,36 +1779,47 @@ function setSource(id, ch, then) {
     loadHome(null, true);
     loadArts(null, true);
     if (then) then(res);
-  }, err => { alert('Couldn\'t save: ' + err.message); if (state.view === 'digests') drawDigests(); });
+  }, err => { alert('Couldn\'t save: ' + err.message); if (state.view === 'kind') drawKind(); });
 }
 
-function showDigests(how) {
-  nav(how === undefined ? 'push' : how, { view: 'digests' }, { v: 'digests' });
-  chrome('digests', 'Digests', () => { nav('replace', { view: 'sources' }, { v: 'sources' }); showSources('none'); });
+function showDigests(how) { showKind('digest', how); }
+
+function showKind(kind, how) {
+  state.kind = kind;
+  if (state.kindWas !== kind) { state.dfilter = 'all'; state.dfind = ''; state.kindWas = kind; }
+  nav(how === undefined ? 'push' : how, { view: 'kind', kind: kind }, { v: 'kind', kind: kind });
+  chrome('kind', KINDS[kind].many, () => { nav('replace', { view: 'sources' }, { v: 'sources' }); showSources('none'); });
   state.expanded = new Set();
-  if (state.sources) drawDigests(); else setStatus('Loading…');
-  loadSources(() => { if (state.view === 'digests') drawDigests(true); });
+  if (state.sources) drawKind(); else setStatus('Loading…');
+  loadSources(() => { if (state.view === 'kind') drawKind(); });
 }
 
-function drawDigests(keepFind) {
+function drawKind() {
+  const kind = state.kind;
   const view = $('view');
   const hadFocus = document.activeElement && document.activeElement.classList.contains('find');
   view.textContent = ''; setStatus('');
-  const ds = digests();
-  const find = el('input', 'find'); find.type = 'search'; find.placeholder = 'Find a digest'; find.setAttribute('aria-label', 'Find a digest');
+  const ds = ofKind(kind);
+  const top = el('div', 'findrow');
+  const find = el('input', 'find'); find.type = 'search'; find.placeholder = KINDS[kind].find; find.setAttribute('aria-label', KINDS[kind].find);
   find.value = state.dfind;
   find.oninput = () => { state.dfind = find.value; drawList(); };
-  view.appendChild(find);
+  top.appendChild(find);
+  if (kind === 'feed') top.appendChild(btn('pill primary', '+ Add feed', () => showAddSource()));
+  view.appendChild(top);
   const counts = { all: ds.length, on: ds.filter(s => s.on).length, off: ds.filter(s => !s.on && s.status !== 'new').length,
                    new: ds.filter(s => s.status === 'new').length };
-  const fl = el('div', 'filters');
-  [['all', 'All'], ['on', 'On'], ['off', 'Off'], ['new', 'New']].forEach(([id, label]) => {
-    const b = btn(state.dfilter === id ? 'on' : '', label + ' ' + counts[id]);
-    b.setAttribute('aria-pressed', String(state.dfilter === id));
-    b.onclick = () => { state.dfilter = id; drawDigests(); };
-    fl.appendChild(b);
-  });
-  view.appendChild(fl);
+  if (ds.length) {
+    const fl = el('div', 'filters');
+    [['all', 'All'], ['on', 'On'], ['off', 'Off'], ['new', 'New']].forEach(([id, label]) => {
+      if (id === 'new' && kind === 'feed') return;
+      const b = btn(state.dfilter === id ? 'on' : '', label + ' ' + counts[id]);
+      b.setAttribute('aria-pressed', String(state.dfilter === id));
+      b.onclick = () => { state.dfilter = id; drawKind(); };
+      fl.appendChild(b);
+    });
+    view.appendChild(fl);
+  }
   const list = el('div'); view.appendChild(list);
   if (hadFocus) { find.focus(); }
 
@@ -1770,11 +1829,15 @@ function drawDigests(keepFind) {
     const pick = ds.filter(s => (!q || s.name.toLowerCase().indexOf(q) >= 0) &&
       (state.dfilter === 'all' || (state.dfilter === 'on' && s.on) || (state.dfilter === 'new' && s.status === 'new') ||
        (state.dfilter === 'off' && !s.on && s.status !== 'new')));
-    if (!ds.length) { list.appendChild(el('div', 'status', 'No digests found in Gmail yet. They show up here after the next run.')); return; }
-    if (!pick.length) { list.appendChild(el('div', 'status', 'No digests match.')); return; }
+    if (!ds.length) { list.appendChild(el('div', 'status', KINDS[kind].none)); return; }
+    if (!pick.length) { list.appendChild(el('div', 'status', 'Nothing matches.')); return; }
     const groups = [];
+    if (kind !== 'digest') {
+      const arts = pick.filter(s => s.on && s.dest === 'articles');
+      if (arts.length) groups.push({ key: 'articles', title: 'Articles list', list: arts });
+    }
     state.sources.streams.forEach(st => {
-      const g = pick.filter(s => s.on && s.effStream === st.id);
+      const g = pick.filter(s => s.on && (kind === 'digest' ? s.effStream === st.id : s.dest === 'stream' && s.stream === st.id));
       if (g.length) groups.push({ key: st.id, title: st.name + ' stream', list: g });
     });
     const off = pick.filter(s => !s.on).sort((a, b) => (b.status === 'new') - (a.status === 'new'));
@@ -1783,7 +1846,7 @@ function drawDigests(keepFind) {
       list.appendChild(el('h2', 'grp', g.title + ' · ' + g.list.length));
       const box = el('div', 'rows');
       const open = state.expanded.has(g.key);
-      g.list.slice(0, open ? 1e9 : 5).forEach(s => box.appendChild(digestRow(s)));
+      g.list.slice(0, open ? 1e9 : 5).forEach(s => box.appendChild(sourceRow(s)));
       if (!open && g.list.length > 5) box.appendChild(btn('more', 'Show ' + (g.list.length - 5) + ' more', () => { state.expanded.add(g.key); drawList(); }));
       list.appendChild(box);
     });
@@ -1791,30 +1854,267 @@ function drawDigests(keepFind) {
   drawList();
 }
 
-function digestRow(s) {
+function sourceRow(s) {
   const sw = btn('switch');
   sw.setAttribute('role', 'switch');
   sw.setAttribute('aria-checked', String(!!s.on));
-  sw.setAttribute('aria-label', 'Collect ' + s.name);
+  sw.setAttribute('aria-label', (s.kind === 'feed' ? 'Check ' : 'Collect ') + s.name);
+  const ready = s.kind === 'digest' ? s.stream && s.status !== 'new' : s.dest && s.status !== 'new';
   sw.onclick = () => {
-    if (s.on) { sw.setAttribute('aria-checked', 'false'); setSource(s.id, s.sameAs ? { sameAs: '' } : { status: 'off' }, () => drawDigests()); }
-    else if (s.stream && s.status !== 'new') { sw.setAttribute('aria-checked', 'true'); setSource(s.id, { status: 'on' }, () => drawDigests()); }
-    else showDigest(s.id);
+    if (s.on) { sw.setAttribute('aria-checked', 'false'); setSource(s.id, s.sameAs ? { sameAs: '' } : { status: 'off' }, () => drawKind()); }
+    else if (ready) { sw.setAttribute('aria-checked', 'true'); setSource(s.id, { status: 'on' }, () => drawKind()); }
+    else showSource(s.id);
   };
-  const right = s.on && !s.sameAs ? btn('chipbtn', streamName(s.stream) + ' ▾', () => showDigest(s.id)) : null;
-  if (right) right.setAttribute('aria-label', 'Change stream for ' + s.name);
-  return srow({ left: sw, name: s.name, sub: srcSub(s), isNew: s.status === 'new', right: right,
-                mainClick: () => showDigest(s.id) });
+  const label = s.kind === 'digest' ? streamName(s.stream) : s.dest === 'stream' ? streamName(s.stream) : 'Articles';
+  const right = s.on && !s.sameAs ? btn('chipbtn', label + ' ▾', () => showSource(s.id)) : null;
+  if (right) right.setAttribute('aria-label', 'Change where ' + s.name + ' goes');
+  return srow({ left: sw, name: s.name, sub: srcSub(s), isNew: s.status === 'new', right: right, mainClick: () => showSource(s.id) });
+}
+
+function showSource(id, how) {
+  const s = findSource(id);
+  if (!s) { showSources(); return; }
+  if (s.kind === 'digest') showDigest(id, how); else showNews(id, how);
+}
+
+/* ---------- where should it go? (newsletters, feeds, Add source) ---------- */
+
+/**
+ * The destination picker: the Articles list (with an optional stream label),
+ * a stream, or a new stream. sel: { pick: 'articles'|'stream:<id>'|'new'|'off', label, adding }.
+ */
+function destPicker(sel, redraw, opts) {
+  opts = opts || {};
+  const rg = el('div'); rg.setAttribute('role', 'radiogroup'); rg.setAttribute('aria-label', 'Where should it go?');
+  const choice = (id, title, sub) => {
+    const c = btn('choice');
+    c.setAttribute('role', 'radio');
+    c.setAttribute('aria-checked', String(sel.pick === id));
+    c.appendChild(el('span', 'rd'));
+    const tx = el('span'); tx.appendChild(el('b', null, title)); if (sub) tx.appendChild(el('span', 's', sub)); c.appendChild(tx);
+    c.onclick = () => { sel.pick = id; redraw(); };
+    rg.appendChild(c);
+    return c;
+  };
+  const streams = state.sources ? state.sources.streams : [];
+  choice('articles', 'Articles list', 'Read one article at a time');
+  if (sel.pick === 'articles') {
+    const o = el('div', 'opts');
+    o.appendChild(el('span', 'hint', 'Label (optional), for filtering the list:'));
+    [{ id: '', name: 'None' }].concat(streams).forEach(st => {
+      const b = btn('chipbtn' + (sel.label === st.id ? ' on' : ''), st.name, () => { sel.label = st.id; redraw(); });
+      b.setAttribute('aria-pressed', String(sel.label === st.id));
+      o.appendChild(b);
+    });
+    rg.appendChild(o);
+  }
+  streams.forEach(st => choice('stream:' + st.id, st.name + ' stream', 'With that stream\'s days'));
+  choice('new', '+ New stream…');
+  if (sel.pick === 'new') {
+    const o = el('div', 'opts');
+    o.appendChild(newStreamForm(st => { sel.pick = 'stream:' + st.id; redraw(); }));
+    rg.appendChild(o);
+  }
+  if (opts.off) choice('off', opts.off, opts.offSub);
+  return rg;
+}
+
+function destChange(sel) {
+  if (sel.pick === 'articles') return { dest: 'articles', stream: sel.label || '' };
+  if (sel.pick.indexOf('stream:') === 0) return { dest: 'stream', stream: sel.pick.slice(7) };
+  return null;
+}
+
+function pickOf(s) {
+  if (!s.dest || s.status === 'new') return { pick: 'articles', label: '' };
+  if (!s.on && s.kind === 'newsletter') return { pick: 'off', label: s.dest === 'articles' ? s.stream : '' };
+  return s.dest === 'stream' ? { pick: 'stream:' + s.stream, label: '' } : { pick: 'articles', label: s.stream || '' };
+}
+
+/* ---------- one newsletter or feed ---------- */
+
+function showNews(id, how) {
+  const s = findSource(id);
+  nav(how === undefined ? 'push' : how, { view: 'source', id: id }, { v: 'source', id: id });
+  const kind = s.kind;
+  chrome('source', s.status === 'new' ? 'New ' + KINDS[kind].one.toLowerCase() + ' found' : s.name,
+         () => { nav('replace', { view: 'kind', kind: kind }, { v: 'kind', kind: kind }); showKind(kind, 'none'); });
+  const sel = Object.assign(pickOf(s), { keepInbox: !!s.keepInbox, feedOn: s.status === 'on' });
+  const draw = () => {
+    if (state.view !== 'source') return;
+    const view = $('view'); view.textContent = '';
+    const cur = findSource(id) || s;
+    const p = el('div', 'panel');
+    const t = el('div', 'title', cur.name);
+    if (cur.status === 'new') t.appendChild(el('span', 'badge-new', 'NEW'));
+    p.appendChild(t);
+    const when = d => { const x = new Date(d); return isNaN(x) ? '' : whenText(d) + ' at ' + x.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+    if (kind === 'newsletter') {
+      p.appendChild(el('p', null, cur.status === 'new'
+        ? 'Substack newsletter. First email arrived ' + when(cur.firstSeen) + '. Nothing is collected until you choose below.'
+        : (cur.on ? 'Collected into ' + destName(cur) + '. ' + cur.items + ' post' + (cur.items === 1 ? '' : 's') + ' stored. '
+                  : 'Off. Its emails are left alone in your inbox. ') + (cur.lastSeen ? 'Last email ' + when(cur.lastSeen) + '.' : '')));
+      if (cur.lastSubject) p.appendChild(el('p', null, 'Latest: “' + cur.lastSubject + '”'));
+    } else {
+      p.appendChild(el('p', null, (cur.on ? 'Checked every hour. Goes to ' + destName(cur) + '. ' : 'Off. Not checked. ') +
+        cur.items + ' post' + (cur.items === 1 ? '' : 's') + ' stored' + (cur.lastSeen ? ', newest ' + whenText(cur.lastSeen) : '') + '.'));
+      if (cur.problem) p.appendChild(el('p', 'err', '⚠ ' + cur.problem + (cur.failSince ? ' (since ' + whenText(cur.failSince) + ')' : '')));
+      const u = el('p'); const a = el('a', null, cur.url.replace(/^https?:\/\//, '')); a.href = cur.url; a.rel = 'noreferrer'; u.appendChild(a);
+      u.style.overflowWrap = 'anywhere'; p.appendChild(u);
+    }
+    view.appendChild(p);
+    view.appendChild(el('h2', 'grp', 'Where should it go?'));
+    view.appendChild(destPicker(sel, draw, kind === 'newsletter' ? { off: 'Leave it off', offSub: 'Stays in your inbox, untouched' } : {}));
+    if (kind === 'newsletter' && sel.pick !== 'off') {
+      const ck = el('label', 'check');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = sel.keepInbox; cb.onchange = () => { sel.keepInbox = cb.checked; };
+      ck.appendChild(cb); ck.appendChild(document.createTextNode('Leave its emails in the inbox (labeled, not archived)'));
+      view.appendChild(ck);
+    }
+    if (kind === 'feed' && cur.status !== 'new') {
+      const ck = el('label', 'check');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = sel.feedOn; cb.onchange = () => { sel.feedOn = cb.checked; draw(); };
+      ck.appendChild(cb); ck.appendChild(document.createTextNode('Check it every hour'));
+      view.appendChild(ck);
+    }
+    const ch = destChange(sel);
+    const label = sel.pick === 'off' ? 'Done' : sel.pick === 'new' ? 'Create the stream first'
+                : cur.on ? 'Save' : kind === 'feed' && !sel.feedOn ? 'Save' : 'Start collecting';
+    const cta = btn('cta', label);
+    cta.disabled = sel.pick === 'new';
+    const err = el('div', 'err');
+    cta.onclick = () => {
+      let change;
+      if (sel.pick === 'off') change = { status: 'off' };
+      else change = Object.assign({}, ch, { status: kind === 'feed' && !sel.feedOn ? 'off' : 'on' });
+      if (kind === 'newsletter') change.keepInbox = sel.keepInbox;
+      cta.disabled = true; cta.textContent = 'Saving…';
+      rpc('apiSetSource', [BOOT.key, id, change], res => {
+        sourcesChanged(res);
+        loadHome(null, true);
+        loadArts(null, true);
+        nav('replace', { view: 'kind', kind: kind }, { v: 'kind', kind: kind });
+        showKind(kind, 'none');
+        toast(res.soon ? 'Collecting in about a minute. Tap ⟳ to check.' : 'Saved.', res.soon ? 5000 : 2500);
+      }, e => { cta.disabled = false; cta.textContent = label; err.textContent = e.message; });
+    };
+    view.appendChild(cta);
+    view.appendChild(err);
+    if (kind === 'feed') {
+      view.appendChild(btn('smalllink', 'Remove this feed', () => {
+        if (!confirm('Remove ' + cur.name + '? Posts already collected stay until they expire.')) return;
+        rpc('apiSetSource', [BOOT.key, id, { remove: true }], res => {
+          sourcesChanged(res);
+          nav('replace', { view: 'kind', kind: 'feed' }, { v: 'kind', kind: 'feed' });
+          showKind('feed', 'none');
+          toast('Feed removed.', 2500);
+        }, e => { err.textContent = e.message; });
+      }));
+    }
+  };
+  draw();
+}
+
+/* ---------- Add source ---------- */
+
+function showAddSource(how) {
+  nav(how === undefined ? 'push' : how, { view: 'addsource' }, { v: 'addsource' });
+  chrome('addsource', 'Add a source', () => { nav('replace', { view: 'sources' }, { v: 'sources' }); showSources('none'); });
+  const view = $('view');
+  const f = el('form', 'addform');
+  f.appendChild(el('label', 'fl', 'Address'));
+  const row = el('div', 'lookup');
+  const inp = el('input'); inp.type = 'text'; inp.inputMode = 'url'; inp.autocapitalize = 'off'; inp.spellcheck = false; inp.placeholder = 'blog.example.com'; inp.autocomplete = 'off';
+  inp.setAttribute('aria-label', 'Address of a site or feed');
+  const go = btn('pill primary', 'Find'); go.type = 'submit';
+  row.appendChild(inp); row.appendChild(go);
+  f.appendChild(row);
+  f.appendChild(el('p', 'smallnote', 'A blog, news site, YouTube channel, or subreddit. Substack newsletters you get by email are found in Gmail by themselves.'));
+  const out = el('div');
+  view.appendChild(f);
+  view.appendChild(out);
+  setTimeout(() => inp.focus(), 50);
+  f.onsubmit = e => {
+    e.preventDefault();
+    const v = inp.value.trim();
+    if (!v) { inp.focus(); return; }
+    inp.blur();
+    out.textContent = '';
+    out.appendChild(el('div', 'status', 'Looking for a feed…'));
+    go.disabled = true;
+    rpc('apiFindFeed', [BOOT.key, v], res => {
+      go.disabled = false;
+      if (state.view !== 'addsource') return;
+      out.textContent = '';
+      if (res.error) { out.appendChild(el('div', 'panel err', res.error)); return; }
+      foundFeed(out, res);
+    }, err => { go.disabled = false; out.textContent = ''; out.appendChild(el('div', 'panel err', err.message)); });
+  };
+}
+
+function foundFeed(out, res) {
+  const sel = { pick: 'articles', label: '' };
+  let name = res.title;
+  const draw = () => {
+    if (state.view !== 'addsource') return;
+    out.textContent = '';
+    const p = el('div', 'panel');
+    const nm = el('input', 'namefield'); nm.value = name; nm.maxLength = 80; nm.setAttribute('aria-label', 'Name');
+    nm.oninput = () => { name = nm.value; };
+    p.appendChild(nm);
+    p.appendChild(el('p', null, (res.site ? res.site + ' · ' : '') + 'feed found ✓' + (res.count ? ' · ' + res.count + ' recent posts' : '')));
+    out.appendChild(p);
+    if (res.existing) {
+      const n = el('div', 'panel');
+      n.appendChild(el('p', null, 'You already have this feed.'));
+      n.appendChild(btn('pill', 'Open it', () => showSource(res.existing)));
+      out.appendChild(n);
+      return;
+    }
+    if (res.newsletter) {
+      out.appendChild(el('p', 'smallnote', 'You already get this newsletter by email; it\'s under Newsletters. Adding the feed too would bring the same posts twice.'));
+    }
+    if (res.items.length) {
+      out.appendChild(el('h2', 'grp', 'Latest posts'));
+      const box = el('div', 'rows');
+      res.items.forEach(it => box.appendChild(srow({ name: it.title, sub: it.date ? relTime(it.date) : '' })));
+      out.appendChild(box);
+    }
+    out.appendChild(el('h2', 'grp', 'Where should it go?'));
+    out.appendChild(destPicker(sel, draw));
+    const st = sel.pick.indexOf('stream:') === 0 ? streamName(sel.pick.slice(7)) : '';
+    const label = sel.pick === 'new' ? 'Create the stream first' : st ? 'Add to ' + st : 'Add to Articles';
+    const cta = btn('cta', label);
+    cta.disabled = sel.pick === 'new';
+    const err = el('div', 'err');
+    cta.onclick = () => {
+      const ch = destChange(sel);
+      cta.disabled = true; cta.textContent = 'Adding…';
+      rpc('apiAddFeed', [BOOT.key, res.feedUrl, name.trim() || res.title, ch.dest, ch.stream], r => {
+        sourcesChanged(r);
+        loadHome(null, true);
+        loadArts(null, true);
+        nav('replace', { view: 'kind', kind: 'feed' }, { v: 'kind', kind: 'feed' });
+        showKind('feed', 'none');
+        toast(r.error ? 'Added, but the first check failed: ' + r.error :
+              r.added ? 'Added ' + r.added + ' post' + (r.added === 1 ? '' : 's') + '.' : 'Added. New posts arrive within the hour.', 4000);
+      }, e => { cta.disabled = false; cta.textContent = label; err.textContent = e.message; });
+    };
+    out.appendChild(cta);
+    out.appendChild(err);
+  };
+  draw();
 }
 
 /* ---------- one digest: set up or change ---------- */
+
 
 function showDigest(id, how) {
   const s = digests().find(x => x.id === id);
   if (!s) { showSources(); return; }
   nav(how === undefined ? 'push' : how, { view: 'digest', id: id }, { v: 'digest', id: id });
   chrome('digest', s.status === 'new' ? 'New digest found' : s.name,
-         () => { nav('replace', { view: 'digests' }, { v: 'digests' }); showDigests('none'); });
+         () => { nav('replace', { view: 'kind', kind: 'digest' }, { v: 'kind', kind: 'digest' }); showKind('digest', 'none'); });
   const sel = { choice: s.sameAs ? 'same' : (s.on || s.status === 'new') ? 'add' : 'off',
                 stream: s.stream || '', target: s.sameAs || '', keepInbox: !!s.keepInbox, adding: false };
   const draw = () => {
@@ -1890,8 +2190,8 @@ function showDigest(id, how) {
         sourcesChanged(res);
         loadHome(null, true);
         loadArts(null, true);
-        nav('replace', { view: 'digests' }, { v: 'digests' });
-        showDigests('none');
+        nav('replace', { view: 'kind', kind: 'digest' }, { v: 'kind', kind: 'digest' });
+        showKind('digest', 'none');
         toast(res.soon ? 'Collecting in about a minute. Tap ⟳ on Today to check.' : 'Saved.', res.soon ? 5000 : 2500);
       }, e => { cta.disabled = false; cta.textContent = label; err.textContent = e.message; });
     };
@@ -1937,13 +2237,13 @@ function showStreams(how) {
     if (src.streams.length) {
       const box = el('div', 'rows');
       src.streams.forEach(st => box.appendChild(srow({ left: icon('streams'), name: st.name,
-        sub: st.days + ' day' + (st.days === 1 ? '' : 's') + ' · ' + st.sources + ' digest' + (st.sources === 1 ? '' : 's'),
+        sub: st.days + ' day' + (st.days === 1 ? '' : 's') + ' · ' + st.sources + ' source' + (st.sources === 1 ? '' : 's'),
         onclick: () => { state.stream = st.id; store.set('stream', st.id); showToday(); } })));
       view.appendChild(box);
     } else view.appendChild(el('div', 'status', 'No streams yet.'));
     const p = el('div', 'panel'); p.style.marginTop = '14px';
     p.appendChild(el('div', 'title', 'New stream'));
-    p.appendChild(el('p', null, 'A stream is a topic you read day by day, like Space or Landscape. Point digests at it under Digests.'));
+    p.appendChild(el('p', null, 'A stream is a topic you read day by day, like Space or Landscape. Point digests, newsletters, or feeds at it under Sources.'));
     const holder = el('div'); holder.style.marginTop = '10px';
     holder.appendChild(newStreamForm(() => { toast('Stream created.'); draw(); }));
     p.appendChild(holder);
@@ -2105,7 +2405,10 @@ function onHistory(st) {
   else if (st.view === 'articles') showArticles('none');
   else if (st.view === 'article' && st.key) { state.artFrom = st.from || 'articles'; showArticle(st.key, 'none'); }
   else if (st.view === 'sources') showSources('none');
-  else if (st.view === 'digests') showDigests('none');
+  else if (st.view === 'digests') showKind('digest', 'none');
+  else if (st.view === 'kind' && st.kind) showKind(st.kind, 'none');
+  else if (st.view === 'source' && st.id) showSource(st.id, 'none');
+  else if (st.view === 'addsource') showAddSource('none');
   else if (st.view === 'digest' && st.id) showDigest(st.id, 'none');
   else if (st.view === 'streams') showStreams('none');
   else showToday('none');
@@ -2158,6 +2461,10 @@ function start() {
   paintBadge();
   if (want) openDay(want.stream, want.day, 'replace');
   else if (qs.get('v') === 'sources') showSources('replace');
+  else if (qs.get('v') === 'kind' && KINDS[qs.get('kind')]) showKind(qs.get('kind'), 'replace');
+  else if (qs.get('v') === 'source' && findSource(qs.get('id'))) showSource(qs.get('id'), 'replace');
+  else if (qs.get('v') === 'addsource') showAddSource('replace');
+  else if (qs.get('v') === 'kind' || qs.get('v') === 'source') showSources('replace');
   else if (qs.get('v') === 'saved') showSaved('replace');
   else if (qs.get('v') === 'articles') showArticles('replace');
   else if (qs.get('v') === 'article' && qs.get('key') && findArt(qs.get('key'))) { state.artFrom = 'articles'; showArticle(qs.get('key'), 'replace'); }
