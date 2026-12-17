@@ -57,7 +57,7 @@
   /* Desktop: two panes (list on the left, open day or article on the right) */
   body.split .hwrap, body.split main { max-width: 1320px; }
   body.split #split { display: grid; grid-template-columns: minmax(330px, 410px) minmax(0, 1fr); gap: 24px; align-items: start; }
-  body.split #side { position: sticky; top: calc(var(--hh, 64px) + 12px); max-height: calc(100vh - var(--hh, 64px) - 96px);
+  body.split #side { position: sticky; top: calc(var(--nh, 0px) + var(--hh, 64px) + 12px); max-height: calc(100vh - var(--nh, 0px) - var(--hh, 64px) - 36px);
     overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
   body.split #pane { min-width: 0; }
   body.split.reading nav.tabs { display: flex; }
@@ -77,6 +77,21 @@
     border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700;
     display: flex; align-items: center; justify-content: center; }
   body.reading nav.tabs { display: none; }
+
+  /* Desktop: the section tabs sit across the top instead of the bottom */
+  @media (min-width: 1000px) {
+    :root { --nh: 49px; }
+    body { padding-top: var(--nh); }
+    nav.tabs, body.reading nav.tabs { display: flex; top: 0; bottom: auto; border-top: 0; border-bottom: 1px solid var(--line); padding: 0 6px; }
+    nav.tabs button { flex-direction: row; gap: 8px; min-height: 48px; font-size: 14px; }
+    nav.tabs button svg { width: 20px; height: 20px; }
+    nav.tabs .badge { position: static; margin-left: 2px; }
+    header { top: var(--nh); }
+    main, body.reading main, body.split.reading main { padding-bottom: 40px; }
+    body.split .artbar { bottom: 0; }
+    #toast, body.reading #toast, body.reading.art #toast { bottom: 24px; }
+    body.reading.art #toast { bottom: 96px; }
+  }
 
   /* Stream pills */
   .streams { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
@@ -1172,7 +1187,7 @@ function prefetch(days) {
 const place = (() => {
   let pending = null, timer = null, last = '';
   const keyFor = (stream, day) => 'place:' + stream + ':' + day;
-  const headerH = () => document.querySelector('header').getBoundingClientRect().height;
+  const headerH = () => document.querySelector('header').getBoundingClientRect().bottom;
   const cards = () => Array.from(document.querySelectorAll('#view > article[data-key]'));
 
   function current() {
