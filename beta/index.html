@@ -144,9 +144,13 @@
   .artrow.read .ainfo { opacity: .62; }
   .ainfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .asrc { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-width: 0; }
-  .fav { width: 16px; height: 16px; border-radius: 4px; flex: none; object-fit: contain; }
+  .agrp { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em;
+    padding: 10px 14px 6px; border-top: 1px solid var(--line); background: var(--bg); }
+  .agrp:first-child { border-top: 0; }
+  .agrp + .artrow { border-top: 0; }
+  .fav { width: 24px; height: 24px; border-radius: 5px; flex: none; object-fit: contain; }
   .tag.withfav { display: flex; align-items: center; gap: 6px; }
-  .reader .asrc .fav { width: 20px; height: 20px; }
+  .reader .asrc .fav { width: 30px; height: 30px; border-radius: 7px; }
   .asrc .an { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   .atitle { font-size: 16px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
   .artrow.unread .atitle { font-weight: 700; }
@@ -421,7 +425,8 @@ document.title = APP_NAME;
 const state = { home: null, stream: store.get('stream', 'all'), cur: null, items: [], mode: store.get('mode2', 'group'),
                 type: 'all', list: store.get('list', 'unread'), view: 'today', sources: null,
                 dfilter: 'all', dfind: '', arts: null, art: null, artFrom: 'articles', artExtra: new Map(), lastQ: '',
-                afilter: { list: store.get('alist', 'unread'), label: store.get('alabel', ''), feed: store.get('afeed', '') },
+                afilter: { list: store.get('alist', 'unread'), label: store.get('alabel', ''), feed: store.get('afeed', ''),
+                           sort: store.get('asort', 'new') },
                 sideKind: '' };
 const WIDE = window.matchMedia('(min-width: 1000px)');
 const DAY_MS = 864e5;
@@ -743,7 +748,7 @@ function setSaved(key, on) {
 function renderArticle(d, it) {
   const c = el('article', 'card art');
   const tag = el('div', 'tag withfav');
-  const fav = siteIcon(d.url);
+  const fav = siteIcon(d.url, d.icon);
   if (fav) tag.appendChild(fav);
   tag.appendChild(el('span', null, (d.site || '') + (d.author ? ' · ' + d.author : '')));
   c.appendChild(tag);
@@ -1299,9 +1304,22 @@ function loadArts(then, quiet) {
 function artShown() {
   const f = state.afilter;
   const all = state.arts ? state.arts.articles : [];
-  return all.filter(a => (!f.label || a.label === f.label) && (!f.feed || a.feed === f.feed) &&
-                         (f.list === 'all' || !a.read || (state.art && state.art.key === a.key)));
+  const list = all.filter(a => (!f.label || a.label === f.label) && (!f.feed || a.feed === f.feed) &&
+                               (f.list === 'all' || !a.read || (state.art && state.art.key === a.key)));
+  return sortArts(list, f.sort);
 }
+
+/** Newest or oldest by publish date (else when collected), or grouped by source (newest first within each). */
+function sortArts(list, how) {
+  const t = a => Date.parse(a.date) || Date.parse(a.addedAt) || 0;
+  const out = list.slice();
+  if (how === 'old') out.sort((a, b) => t(a) - t(b));
+  else if (how === 'source') out.sort((a, b) => String(a.feed || a.site).localeCompare(String(b.feed || b.site)) || t(b) - t(a));
+  else out.sort((a, b) => t(b) - t(a));
+  return out;
+}
+
+const SORTS = [['new', 'Newest first'], ['old', 'Oldest first'], ['source', 'By source']];
 
 function showArticles(how) {
   nav(how === undefined ? 'replace' : how, { view: 'articles' }, { v: 'articles' });
@@ -1343,7 +1361,7 @@ function drawArticles() {
     head.appendChild(seg);
     view.appendChild(head);
 
-    if (labels.length > 1 || feeds.length > 1) {
+    {
       const fl = el('div', 'afilters');
       const sel = (cls, label, opts, cur, set) => {
         const s = el('select', 'pillsel' + (cur ? ' on' : ''));
@@ -1356,6 +1374,11 @@ function drawArticles() {
         v => { f.label = v; f.feed = ''; store.set('alabel', v); store.set('afeed', ''); drawArticles(); }));
       if (feeds.length > 1) fl.appendChild(sel('', 'All sources', feeds.map(x => [x, x]), f.feed,
         v => { f.feed = v; store.set('afeed', v); drawArticles(); }));
+      const so = el('select', 'pillsel');
+      so.setAttribute('aria-label', 'Sort');
+      SORTS.forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if (v === (f.sort || 'new')) o.selected = true; so.appendChild(o); });
+      so.onchange = () => { f.sort = so.value; store.set('asort', so.value); drawArticles(); };
+      fl.appendChild(so);
       view.appendChild(fl);
     }
 
@@ -1368,7 +1391,16 @@ function drawArticles() {
       view.appendChild(el('div', 'inlinestatus', f.list === 'unread' ? 'All caught up. Switch to All to see read articles.' : 'No articles match.'));
     } else {
       const box = el('div', 'artlist');
-      list.forEach(a => box.appendChild(articleRow(a)));
+      let lastSrc = null;
+      list.forEach(a => {
+        const src = a.feed || a.site || '';
+        if (f.sort === 'source' && src !== lastSrc) {
+          lastSrc = src;
+          const n = list.filter(x => (x.feed || x.site || '') === src).length;
+          box.appendChild(el('div', 'agrp', src + ' · ' + n));
+        }
+        box.appendChild(articleRow(a));
+      });
       view.appendChild(box);
     }
     view.appendChild(el('p', 'smallnote', 'Read articles are removed after ' + (state.arts.readHours || 48) + ' hours. Unread ones wait for you for ' +
@@ -1397,7 +1429,14 @@ function expText(a) {
 }
 
 /** The site's icon (from Google's favicon service), or nothing if it doesn't load. */
-function siteIcon(url) {
+function siteIcon(url, own) {
+  if (own && /^https:\/\//.test(own)) {
+    const im = el('img', 'fav');
+    im.src = own; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+    im.setAttribute('aria-hidden', 'true');
+    im.onerror = () => { const g = siteIcon(url); if (g) im.replaceWith(g); else im.remove(); };
+    return im;
+  }
   const host = (String(url || '').split('/')[2] || '').toLowerCase();
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return null;
   const im = el('img', 'fav');
@@ -1410,7 +1449,7 @@ function siteIcon(url) {
 
 function srcLine(a, withTag) {
   const line = el('div', 'asrc');
-  const fav = siteIcon(a.url);
+  const fav = siteIcon(a.url, a.icon);
   if (fav) line.appendChild(fav);
   const who = a.feed && a.site && a.feed.toLowerCase() !== a.site.toLowerCase() ? a.feed + ' · ' + a.site : (a.feed || a.site || '');
   line.appendChild(el('span', 'an', who));
@@ -1472,7 +1511,8 @@ function openArticle(x) {
     if (!a) {
       a = { key: it.key, title: d.title || d.url, url: d.url, site: d.site || '', feed: d.author || it.author || '', label: it.stream || '',
             image: d.image || '', excerpt: d.excerpt || '', date: it.date || '', addedAt: '', read: !!it.read, readAt: '',
-            saved: !!it.saved, text: d.textState === 'skip' ? 'skip' : '', words: d.words || 0, by: d.by || '', paid: !!d.paid, extra: true };
+            saved: !!it.saved, text: d.textState === 'skip' ? 'skip' : '', words: d.words || 0, by: d.by || '', paid: !!d.paid,
+            icon: d.icon || '', extra: true };
       state.artExtra.set(a.key, a);
     }
   }
