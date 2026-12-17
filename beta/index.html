@@ -15,11 +15,12 @@
   :root {
     --bg: #0f1114; --card: #171a1f; --line: #262a31; --text: #e7e9ea;
     --muted: #8b939c; --accent: #4aa8f0; --warn: #f0b44a; --hover: #1d2128; --bar: #12151a;
-    --selbg: #13263a; --on-accent: #0f1114;
+    --selbg: #13263a; --on-accent: #0f1114; --expbg: #3a2a14; --expfg: #f0c47a;
   }
   @media (prefers-color-scheme: light) {
     :root { --bg: #f4f5f7; --card: #fff; --line: #e3e6ea; --text: #15181c; --muted: #5f6873;
-            --accent: #1a73c9; --warn: #a86b00; --hover: #eef1f5; --bar: #fff; --selbg: #e5f0fb; --on-accent: #fff; }
+            --accent: #1a73c9; --warn: #a86b00; --hover: #eef1f5; --bar: #fff; --selbg: #e5f0fb; --on-accent: #fff;
+            --expbg: #fdf0d8; --expfg: #8a5a00; }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -53,6 +54,17 @@
   main { max-width: 720px; margin: 0 auto; padding: 12px 12px 96px; }
   body.reading main { padding-bottom: 40px; }
 
+  /* Desktop: two panes (list on the left, open day or article on the right) */
+  body.split .hwrap, body.split main { max-width: 1320px; }
+  body.split #split { display: grid; grid-template-columns: minmax(330px, 410px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  body.split #side { position: sticky; top: calc(var(--hh, 64px) + 12px); max-height: calc(100vh - var(--hh, 64px) - 96px);
+    overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+  body.split #pane { min-width: 0; }
+  body.split.reading nav.tabs { display: flex; }
+  body.split.reading main { padding-bottom: 96px; }
+  body.split .reader, body.split .artbar { max-width: 760px; }
+  .placeholder { color: var(--muted); text-align: center; padding: 18vh 20px; border: 1px dashed var(--line); border-radius: 14px; }
+
   /* Bottom bar */
   nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center;
     border-top: 1px solid var(--line); background: var(--bar); padding: 4px 6px max(8px, env(safe-area-inset-bottom)); }
@@ -79,15 +91,16 @@
   .dayname .dn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 
   /* Day list */
-  .daylist, .rows { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .daylist, .rows, .artlist { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .dayrow { display: flex; align-items: center; gap: 12px; padding: 14px 14px; cursor: pointer;
     border-top: 1px solid var(--line); }
   .dayrow:first-child { border-top: 0; }
   .dayrow:hover { background: var(--hover); }
+  .dayrow.sel, .artrow.sel { background: var(--selbg); }
   .dot { width: 22px; height: 22px; flex: none; border: 0; background: none; cursor: pointer;
     display: grid; place-items: center; padding: 0; }
   .dot::after { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
-  .unread .dot::after { background: var(--accent); border-color: var(--accent); }
+  .unread > .dot::after { background: var(--accent); border-color: var(--accent); }
   .dayinfo { flex: 1; min-width: 0; }
   .dayname { font-size: 16px; }
   .unread .dayname { font-weight: 700; }
@@ -95,7 +108,43 @@
   .chev { color: var(--muted); font-size: 18px; }
   .listhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 4px 10px; }
   .listhead .counts { font-size: 14px; color: var(--muted); }
-  .caught:empty { display: none; }
+  .inlinestatus { text-align: center; color: var(--muted); padding: 24px 10px; }
+
+  /* Articles list */
+  .artrow { display: flex; gap: 10px; padding: 14px 14px 14px 8px; border-top: 1px solid var(--line); cursor: pointer; align-items: flex-start; }
+  .artrow:first-child { border-top: 0; }
+  .artrow:hover { background: var(--hover); }
+  .artrow .dot { margin-top: 1px; }
+  .artrow.read .ainfo { opacity: .62; }
+  .ainfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .asrc { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-width: 0; }
+  .asrc .an { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  .atitle { font-size: 16px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+  .artrow.unread .atitle { font-weight: 700; }
+  .ameta { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .exp { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--expbg); color: var(--expfg); }
+  .athumb { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; background: var(--line); }
+  .afilters { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+  .pillsel { height: 36px; padding: 0 30px 0 14px; border-radius: 999px; font: inherit; font-size: 14px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); cursor: pointer; max-width: 100%; appearance: none; -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 17px) 15px, calc(100% - 12px) 15px; background-size: 5px 5px; background-repeat: no-repeat; }
+  .pillsel.on { border-color: var(--accent); }
+  .smallnote { margin: 14px 4px 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+  /* Reading view */
+  .reader { padding: 6px 6px 0; }
+  .reader .asrc { margin-bottom: 10px; }
+  .reader h1.rtitle { font-size: 26px; line-height: 1.25; white-space: normal; overflow: visible; margin: 0 0 10px; letter-spacing: -.01em; }
+  .reader .rby { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+  .reader .cover { width: 100%; border-radius: 10px; margin: 10px 0; display: block; }
+  .artbar { position: sticky; bottom: 0; z-index: 4; display: flex; gap: 10px; margin: 24px -12px 0; padding: 10px 12px max(14px, env(safe-area-inset-bottom));
+    background: var(--bar); border-top: 1px solid var(--line); }
+  .artbar a, .artbar button { height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+    font-size: 15px; padding: 0 16px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .artbar a:hover { text-decoration: none; }
+  .artbar .go { flex: 1; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+  body.split .artbar { margin: 24px 0 0; border: 1px solid var(--line); border-radius: 14px; bottom: 70px; }
 
   /* Sources screens */
   .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); min-height: 60px; }
@@ -176,6 +225,7 @@
     max-width: calc(100vw - 24px); }
   #toast.plain { padding: 10px 16px; width: max-content; text-align: center; }
   body.reading #toast { bottom: max(18px, env(safe-area-inset-bottom)); }
+  body.reading.art #toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
   .faces { display: flex; margin: 0 0 8px; }
   .faces img { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card); margin-right: -6px; }
   .text.muted { color: var(--muted); }
@@ -190,6 +240,7 @@
     font-size: 13px; color: var(--muted); }
   .note { margin-top: 10px; font-size: 13px; color: var(--warn); }
   .art h2 { font-size: 18px; line-height: 1.3; margin: 2px 0 6px; }
+  .art h2 button { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: var(--accent); font: inherit; }
   .art .cover { width: 100%; border-radius: 10px; margin-top: 8px; display: block; }
   .tag { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .status { text-align: center; color: var(--muted); padding: 30px 10px; }
@@ -202,6 +253,7 @@
 
   .save { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 13px; padding: 0; }
   .save.on { color: var(--warn); }
+  #artsave.on { color: var(--warn); }
   .linkbtn { border: 0; background: none; cursor: pointer; color: var(--accent); font-size: 13px; padding: 0; }
   .from { font-size: 12px; color: var(--muted); margin: 14px 4px 4px; }
   details.topposts { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin: 4px 0 6px; }
@@ -213,7 +265,7 @@
   details.topposts > summary span { font-weight: 400; color: var(--muted); font-size: 13px; }
   .topbody { padding: 0 10px 4px; }
   .topbody .card { background: var(--bg); }
-  .artbody { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 17px; line-height: 1.6; }
+  .artbody { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 17px; line-height: 1.6; overflow-wrap: anywhere; }
   .artbody img { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: 8px 0; }
   .artbody figure { margin: 12px 0; }
   .artbody figcaption { font-size: 13px; color: var(--muted); }
@@ -259,6 +311,7 @@
       <button class="back" id="back" hidden title="Back" target="_self">&#8249;</button>
       <h1 id="title">Today</h1>
       <button class="pill" id="readtoggle" hidden></button>
+      <button class="pill" id="artsave" hidden>☆ Save</button>
       <button class="pill primary" id="installbtn" hidden>Install app</button>
       <button class="pill" id="refresh" title="Check for new posts" aria-label="Check for new posts">⟳</button>
     </div>
@@ -270,9 +323,6 @@
     <div class="controls" id="controls" hidden>
       <div class="seg" id="modes">
         <button data-m="group">By account</button><button data-m="old">Oldest</button><button data-m="new">Newest</button>
-      </div>
-      <div class="seg" id="types">
-        <button data-t="all">All</button><button data-t="x">X</button><button data-t="article">Articles</button>
       </div>
     </div>
   </div>
@@ -291,14 +341,19 @@
 
 <main>
   <div id="solo"></div>
-  <div id="view"></div>
-  <div id="status" class="status">Loading…</div>
+  <div id="split">
+    <aside id="side" hidden aria-label="List"></aside>
+    <div id="pane">
+      <div id="view"></div>
+      <div id="status" class="status">Loading…</div>
+    </div>
+  </div>
 </main>
 
 <nav class="tabs" id="tabs" aria-label="Sections">
   <div class="in">
     <button data-tab="today"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Today</span></button>
-    <button data-tab="articles"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></svg><span>Articles</span></button>
+    <button data-tab="articles"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></svg><span>Articles</span><span class="badge" id="artbadge" hidden></span></button>
     <button data-tab="saved"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span>Saved</span></button>
     <button data-tab="sources"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg><span>Sources</span><span class="badge" id="srcbadge" hidden></span></button>
   </div>
@@ -335,8 +390,12 @@ const BOOT = (() => {
 const APP_NAME = NS ? 'Reader beta' : 'Reader';
 document.title = APP_NAME;
 const state = { home: null, stream: store.get('stream', 'all'), cur: null, items: [], mode: store.get('mode2', 'group'),
-                type: store.get('type', 'all'), list: store.get('list', 'unread'), view: 'today', sources: null,
-                dfilter: 'all', dfind: '' };
+                type: 'all', list: store.get('list', 'unread'), view: 'today', sources: null,
+                dfilter: 'all', dfind: '', arts: null, art: null, artFrom: 'articles', artExtra: new Map(), lastQ: '',
+                afilter: { list: store.get('alist', 'unread'), label: store.get('alabel', ''), feed: store.get('afeed', '') },
+                sideKind: '' };
+const WIDE = window.matchMedia('(min-width: 1000px)');
+const DAY_MS = 864e5;
 
 // Browser history: new screens push (so the phone's Back works); moving
 // sideways or returning to a main tab replaces, so history doesn't pile up.
@@ -439,10 +498,27 @@ function whenText(iso) {
   return diff === 0 ? 'today' : diff === 1 ? 'yesterday' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+/** "Today 6:40 AM", "Yesterday", "Dec 12". */
+function relTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const w = whenText(iso);
+  if (w === 'today') return 'Today ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return w === 'yesterday' ? 'Yesterday' : w;
+}
+
 function streamName(id) {
   const s = state.home && state.home.streams.find(x => x.id === id) ||
-            state.sources && state.sources.streams.find(x => x.id === id);
+            state.sources && state.sources.streams.find(x => x.id === id) ||
+            state.arts && state.arts.streams.find(x => x.id === id);
   return s ? s.name : id;
+}
+
+const isSplit = () => document.body.classList.contains('split');
+
+function setHH() {
+  const h = document.querySelector('header').getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--hh', Math.round(h) + 'px');
 }
 
 /* ---------------- rendering posts ---------------- */
@@ -605,13 +681,14 @@ function saveBtn(it) {
   b.dataset.key = it.key;
   b._item = it;
   paintSave(b, !!it.saved);
-  b.onclick = () => {
-    const on = !it.saved;
-    setSaved(it.key, on);
-    rpc('apiSave', [BOOT.key, it.key, on, it.stream || ''], null,
-        err => { setSaved(it.key, !on); alert('Couldn\'t update: ' + err.message); });
-  };
+  b.onclick = () => toggleSave(it.key, !it.saved, it.stream || '');
   return b;
+}
+
+function toggleSave(key, on, stream) {
+  setSaved(key, on);
+  rpc('apiSave', [BOOT.key, key, on, stream || ''], null,
+      err => { setSaved(key, !on); alert('Couldn\'t update: ' + err.message); });
 }
 
 function paintSave(b, on) { b.classList.toggle('on', on); b.textContent = on ? '★ Saved' : '☆ Save'; }
@@ -623,6 +700,9 @@ function setSaved(key, on) {
     b._item.saved = on;
     paintSave(b, on);
   });
+  const a = findArt(key);
+  if (a) { a.saved = on; if (state.arts) store.set('arts', JSON.stringify(state.arts)); }
+  if (state.art && state.art.key === key) { state.art.saved = on; paintArtSave(); }
   if (state.view === 'day' && state.cur) {
     const hit = state.items.find(i => i.key === key);
     const ck = 'day:' + curId();
@@ -630,57 +710,34 @@ function setSaved(key, on) {
   }
 }
 
+/** An article card (used in Saved and Search). Tapping it opens the reading view. */
 function renderArticle(d, it) {
   const c = el('article', 'card art');
   c.appendChild(el('div', 'tag', (d.site || '') + (d.author ? ' · ' + d.author : '')));
-  const h = el('h2'); const a = el('a', null, d.title); a.href = d.url; a.rel = 'noreferrer';
-  h.appendChild(a); c.appendChild(h);
-  const cover = d.image ? el('img', 'cover') : null;
-  if (cover) { cover.src = d.image; cover.loading = 'lazy'; cover.referrerPolicy = 'no-referrer'; c.appendChild(cover); }
-  const ex = d.excerpt ? el('div', 'text', d.excerpt) : null;
-  if (ex) c.appendChild(ex);
+  const h = el('h2');
+  const open = () => openArticle(it || { key: articleKeyOf(d.url), type: 'article', data: d });
+  h.appendChild(btn(null, d.title, open));
+  c.appendChild(h);
+  if (d.image) { const cover = el('img', 'cover'); cover.src = d.image; cover.loading = 'lazy'; cover.referrerPolicy = 'no-referrer'; c.appendChild(cover); }
+  if (d.excerpt) c.appendChild(el('div', 'text', d.excerpt));
   if (d.basic) c.appendChild(el('div', 'meta', 'Basic card: this kind of source is shown from Digest\'s email.'));
-  const body = el('div', 'artbody'); body.hidden = true;
-  c.appendChild(body);
   const f = el('div', 'foot');
   if (d.date) f.appendChild(el('span', null, d.date));
-  const read = btn('linkbtn', 'Read here');
-  let loaded = false;
-  read.onclick = () => {
-    if (!body.hidden) {
-      body.hidden = true; read.textContent = 'Read here';
-      if (cover) cover.hidden = false; if (ex) ex.hidden = false;
-      c.scrollIntoView({ block: 'start' });
-      return;
-    }
-    body.hidden = false; read.textContent = 'Close article';
-    if (loaded) { if (cover) cover.hidden = true; if (ex) ex.hidden = true; return; }
-    body.textContent = 'Loading article…';
-    rpc('apiArticle', [BOOT.key, d.url],
-      res => {
-        body.textContent = '';
-        if (res.error) {
-          body.appendChild(el('div', 'note', res.error + ' Use the title link to read it on the site.'));
-          return;
-        }
-        loaded = true;
-        if (cover) cover.hidden = true;
-        if (ex) ex.hidden = true;
-        body.appendChild(safeArticle(res.html));
-        const end = el('div', 'foot');
-        const orig = el('a', null, 'Open original ↗'); orig.href = d.url; orig.rel = 'noreferrer';
-        end.appendChild(orig);
-        end.appendChild(btn('linkbtn', 'Close article', () => read.onclick()));
-        body.appendChild(end);
-      },
-      err => { body.textContent = ''; body.appendChild(el('div', 'note', 'Couldn\'t load: ' + err.message)); });
-  };
-  const host = (String(d.url).split('/')[2] || '').toLowerCase();
-  if (!/(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vimeo\.com)$/.test(host)) f.appendChild(read);
-  const open = el('a', null, 'Open original ↗'); open.href = d.url; open.rel = 'noreferrer'; f.appendChild(open);
+  if (!noText(d.url)) f.appendChild(btn('linkbtn', 'Read here', open));
+  const o = el('a', null, 'Open original ↗'); o.href = d.url; o.rel = 'noreferrer'; f.appendChild(o);
   if (it) f.appendChild(saveBtn(it));
   c.appendChild(f);
   return c;
+}
+
+function noText(url) {
+  const host = (String(url || '').split('/')[2] || '').toLowerCase();
+  return /(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vimeo\.com)$/.test(host);
+}
+
+function articleKeyOf(url) {
+  return 'a:' + String(url).replace(/#.*$/, '').replace(/([?&])utm_[^&]*/g, '$1')
+    .replace(/[?&]+$/, '').replace(/\?&+/, '?').replace(/&&+/g, '&');
 }
 
 /** Rebuilds article HTML from scratch, keeping only simple tags and safe links. */
@@ -720,30 +777,57 @@ function renderItem(it) {
 const TAB_OF = { today: 'today', day: 'today', search: 'today', articles: 'articles', saved: 'saved',
                  sources: 'sources', digests: 'sources', digest: 'sources', streams: 'sources' };
 
+/** Desktop shows two panes for Today and Articles. */
+function splitFor(view) {
+  if (!WIDE.matches) return false;
+  return view === 'today' || view === 'day' || view === 'articles' || (view === 'article' && state.artFrom === 'articles');
+}
+
 function chrome(view, title, back) {
   if (state.view === 'day' && view !== 'day') place.flush();
   state.view = view;
   state.back = back || null;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB_OF[view]));
-  document.body.classList.toggle('reading', view === 'day');
-  $('back').hidden = !back;
+  const split = splitFor(view);
+  const reading = view === 'day' || view === 'article';
+  const tab = view === 'article' ? ({ saved: 'saved', search: 'today' }[state.artFrom] || 'articles') : TAB_OF[view];
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  document.body.classList.toggle('split', split);
+  document.body.classList.toggle('reading', reading);
+  document.body.classList.toggle('art', view === 'article');
+  $('back').hidden = !back || (split && reading);
   $('title').textContent = title;
   $('lookup').hidden = !(view === 'today' || view === 'search');
-  $('streams').hidden = view !== 'today';
+  $('streams').hidden = !(view === 'today' || (split && view === 'day'));
   $('controls').hidden = view !== 'day';
   $('readtoggle').hidden = view !== 'day';
-  $('refresh').hidden = view !== 'today';
+  $('artsave').hidden = view !== 'article';
+  $('refresh').hidden = !(view === 'today' || view === 'articles' || (split && reading));
+  const kind = split ? (view === 'today' || view === 'day' ? 'days' : 'arts') : '';
+  if (kind !== state.sideKind) { $('side').textContent = ''; state.sideKind = kind; }
+  $('side').hidden = !split;
   if (view !== 'today') $('solo').textContent = '';
   if (view !== 'search') $('q').value = '';
   $('view').textContent = '';
   setStatus('');
   window.scrollTo(0, 0);
+  setHH();
 }
 
 function paintBadge() {
   const n = state.home ? state.home.newSources : 0;
   $('srcbadge').hidden = !n;
   $('srcbadge').textContent = n;
+  const a = state.arts ? state.arts.articles.filter(x => !x.read).length : (state.home && state.home.articlesUnread) || 0;
+  $('artbadge').hidden = !a;
+  $('artbadge').textContent = a > 99 ? '99+' : a;
+}
+
+/** Keeps a list pane's scroll position while it's redrawn. */
+function redrawInto(target, fill) {
+  const top = target.scrollTop;
+  target.textContent = '';
+  fill(target);
+  target.scrollTop = top;
 }
 
 /* ---------------- Today: stream days ---------------- */
@@ -756,11 +840,11 @@ function showToday(how) {
 }
 
 function drawToday() {
-  if (state.view !== 'today' || !state.home) return;
+  const split = isSplit();
+  if (!state.home || !(state.view === 'today' || (split && state.view === 'day'))) return;
   const home = state.home;
   if (state.stream !== 'all' && !home.streams.some(s => s.id === state.stream)) state.stream = 'all';
   paintBadge();
-  // Stream pills with unread counts.
   const pills = $('streams'); pills.textContent = '';
   const total = home.streams.reduce((n, s) => n + s.unread, 0);
   [{ id: 'all', name: 'All', unread: total }].concat(home.streams).forEach(s => {
@@ -771,39 +855,46 @@ function drawToday() {
     pills.appendChild(b);
   });
   pills.hidden = !home.streams.length;
+  setHH();
 
-  const view = $('view'); view.textContent = '';
-  if (!home.streams.length) {
-    setStatus('No streams yet. Open Sources to switch on a digest.');
-    return;
+  const target = split ? $('side') : $('view');
+  const say = msg => { if (split) target.appendChild(el('div', 'inlinestatus', msg)); else setStatus(msg); };
+  if (split && state.view === 'today') {
+    $('view').textContent = '';
+    if (home.days.length) $('view').appendChild(el('div', 'placeholder', 'Pick a day to read.'));
   }
-  if (!home.days.length) { setStatus('Nothing collected yet. New digests arrive each morning.'); return; }
-  setStatus('');
-  const head = el('div', 'listhead');
-  head.appendChild(el('span', 'counts'));
-  const seg = el('div', 'seg');
-  [['unread', 'Unread'], ['all', 'All']].forEach(([v, label]) => {
-    const b = btn(state.list === v ? 'on' : '', label);
-    b.onclick = () => { state.list = v; store.set('list', v); drawToday(); };
-    seg.appendChild(b);
+  redrawInto(target, view => {
+    if (!home.streams.length) { say('No streams yet. Open Sources to switch on a digest.'); return; }
+    if (!home.days.length) { say('Nothing collected yet. New digests arrive each morning.'); return; }
+    if (!split) setStatus('');
+    const head = el('div', 'listhead');
+    head.appendChild(el('span', 'counts'));
+    const seg = el('div', 'seg');
+    [['unread', 'Unread'], ['all', 'All']].forEach(([v, label]) => {
+      const b = btn(state.list === v ? 'on' : '', label);
+      b.onclick = () => { state.list = v; store.set('list', v); drawToday(); };
+      seg.appendChild(b);
+    });
+    head.appendChild(seg);
+    view.appendChild(head);
+    const mine = home.days.filter(d => state.stream === 'all' || d.stream === state.stream);
+    const shownDays = mine.filter(d => state.list === 'all' || !d.read ||
+                                  (state.view === 'day' && state.cur && d.stream === state.cur.stream && d.day === state.cur.day));
+    const list = el('div', 'daylist');
+    shownDays.forEach(d => list.appendChild(dayRow(d)));
+    list.hidden = !shownDays.length;
+    view.appendChild(list);
+    const unread = mine.filter(d => !d.read).length;
+    head.firstChild.textContent = unread
+      ? unread + ' unread day' + (unread > 1 ? 's' : '')
+      : mine.length + ' day' + (mine.length === 1 ? '' : 's') + ', all read';
+    if (!shownDays.length) view.appendChild(el('div', 'inlinestatus', mine.length ? 'All caught up. Switch to All to see read days.' : 'Nothing here yet.'));
   });
-  head.appendChild(seg);
-  view.appendChild(head);
-  const mine = home.days.filter(d => state.stream === 'all' || d.stream === state.stream);
-  const shownDays = mine.filter(d => state.list === 'all' || !d.read);
-  const list = el('div', 'daylist');
-  shownDays.forEach(d => list.appendChild(dayRow(d)));
-  list.hidden = !shownDays.length;
-  view.appendChild(list);
-  const unread = mine.filter(d => !d.read).length;
-  head.firstChild.textContent = unread
-    ? unread + ' unread day' + (unread > 1 ? 's' : '')
-    : mine.length + ' day' + (mine.length === 1 ? '' : 's') + ', all read';
-  if (!shownDays.length) view.appendChild(el('div', 'status', mine.length ? 'All caught up. Switch to All to see read days.' : 'Nothing here yet.'));
 }
 
 function dayRow(d) {
-  const row = el('div', 'dayrow' + (d.read ? '' : ' unread'));
+  const sel = state.view === 'day' && state.cur && state.cur.stream === d.stream && state.cur.day === d.day;
+  const row = el('div', 'dayrow' + (d.read ? '' : ' unread') + (sel ? ' sel' : ''));
   const dot = btn('dot');
   dot.title = d.read ? 'Mark unread' : 'Mark read';
   dot.setAttribute('aria-label', dot.title);
@@ -821,7 +912,7 @@ function dayRow(d) {
   info.appendChild(el('div', 'daymeta', bits.join(' · ')));
   row.appendChild(info);
   row.appendChild(el('span', 'chev', '›'));
-  row.onclick = () => openDay(d.stream, d.day);
+  row.onclick = () => openDay(d.stream, d.day, state.view === 'day' ? 'replace' : undefined);
   return row;
 }
 
@@ -840,7 +931,7 @@ function setRead(stream, day, read, then) {
   if (d) { d.read = read; if (read) d.place = null; }
   if (read) place.forget(stream, String(day));
   recount();
-  if (state.view === 'day') paintReadToggle();
+  if (state.view === 'day') { paintReadToggle(); if (isSplit()) drawToday(); }
   else if (state.view === 'today') drawToday();
   call('apiSetRead', [BOOT.key, stream, String(day), read], () => { if (then) then(); });
 }
@@ -861,6 +952,7 @@ function openDay(stream, day, how) {
   const diff = Math.round((new Date().setHours(0, 0, 0, 0) - dayDate(day)) / 864e5);
   chrome('day', streamName(stream) + ' · ' + (diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : shortDay(day)),
          () => { nav('replace', {}); showToday('none'); });
+  if (isSplit()) drawToday();
   paintReadToggle();
   setStatus('Loading…');
   const newer = (x, y) => !x ? y : !y ? x : (x.at >= y.at ? x : y);
@@ -951,10 +1043,9 @@ let shown = null;
 function renderDay() {
   const view = $('view');
   view.textContent = '';
-  let items = mergeReposts(state.items.filter(it => it.data && (state.type === 'all' || it.type === state.type)));
+  let items = mergeReposts(state.items.filter(it => it.data));
   shown = new Set();
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === state.mode));
-  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === state.type));
   if (!items.length) { setStatus('Nothing in this view.'); return; }
   setStatus('');
   const top = topPosts(items);
@@ -1016,7 +1107,14 @@ function endBar() {
   };
   row.appendChild(go(prev, prev ? '‹ ' + shortDay(prev.day) : '‹ Previous'));
   row.appendChild(btn('pill primary', 'Mark read', () => {
-    setRead(state.cur.stream, state.cur.day, true);
+    const { stream, day } = state.cur;
+    const order = state.home.days.filter(d => state.stream === 'all' || d.stream === state.stream);
+    const at = order.findIndex(d => d.stream === stream && d.day === day);
+    setRead(stream, day, true);
+    if (isSplit()) {
+      const nextUnread = order.slice(at + 1).concat(order.slice(0, Math.max(at, 0))).find(d => !d.read);
+      if (nextUnread) { openDay(nextUnread.stream, nextUnread.day, 'replace'); return; }
+    }
     nav('replace', {});
     showToday('none');
   }));
@@ -1039,11 +1137,14 @@ const data = (() => {
       .catch(() => null),
     put: (k, v) => { mem.set(k, v); return box().then(c => c && c.put(url(k), new Response(JSON.stringify(v)))).catch(() => {}); },
     has: k => mem.has(k) ? Promise.resolve(true) : box().then(c => c ? c.match(url(k)).then(r => !!r) : false).catch(() => false),
-    keep: keys => box().then(c => c && c.keys().then(reqs => Promise.all(reqs.map(r => {
+    /** Deletes copies whose key starts with `prefix` and isn't in `keys`. */
+    keep: (keys, prefix) => box().then(c => c && c.keys().then(reqs => Promise.all(reqs.map(r => {
       const k = decodeURIComponent(r.url.split('/').pop() || '');
-      return keys.has(k) ? null : c.delete(r);
+      if (k.indexOf(prefix) !== 0 || keys.has(k)) return null;
+      mem.delete(k);
+      return c.delete(r);
     })))).catch(() => {}),
-    clear: () => { mem.clear(); store.del('home'); return ('caches' in window) ? caches.delete(NAME).catch(() => {}) : null; }
+    clear: () => { mem.clear(); store.del('home'); store.del('arts'); return ('caches' in window) ? caches.delete(NAME).catch(() => {}) : null; }
   };
 })();
 
@@ -1053,7 +1154,7 @@ const applySaves = items => { items.forEach(i => { if (savedNow.has(i.key)) i.sa
 
 /** Loads the newest unread days in the background so they open instantly. */
 function prefetch(days) {
-  data.keep(new Set(days.map(d => 'day:' + d.stream + ':' + d.day)));
+  data.keep(new Set(days.map(d => 'day:' + d.stream + ':' + d.day)), 'day:');
   const todo = days.filter(d => !d.read).slice(0, 5);
   (function next() {
     const d = todo.shift();
@@ -1140,7 +1241,318 @@ const place = (() => {
   return { get, restore, toast: toastBack, rerender, forget, flush };
 })();
 
-/* ---------------- saved, search, articles ---------------- */
+/* ---------------- Articles list ---------------- */
+
+function findArt(key) {
+  return (state.arts && state.arts.articles.find(a => a.key === key)) || state.artExtra.get(key) || null;
+}
+
+function saveArts() { if (state.arts) store.set('arts', JSON.stringify(state.arts)); }
+
+function loadArts(then, quiet) {
+  rpc('apiArticles', [BOOT.key], res => {
+    savedNow.forEach((on, key) => { const a = res.articles.find(x => x.key === key); if (a) a.saved = on; });
+    state.arts = res;
+    saveArts();
+    if (state.home) state.home.articlesUnread = res.articles.filter(a => !a.read).length;
+    paintBadge();
+    prefetchTexts();
+    if (then) then(res);
+  }, err => { if (!quiet) setStatus('Something went wrong: ' + err.message); });
+}
+
+/** The articles the current filters show, newest first. */
+function artShown() {
+  const f = state.afilter;
+  const all = state.arts ? state.arts.articles : [];
+  return all.filter(a => (!f.label || a.label === f.label) && (!f.feed || a.feed === f.feed) &&
+                         (f.list === 'all' || !a.read || (state.art && state.art.key === a.key)));
+}
+
+function showArticles(how) {
+  nav(how === undefined ? 'replace' : how, { view: 'articles' }, { v: 'articles' });
+  state.artFrom = 'articles';
+  state.art = null;
+  chrome('articles', 'Articles');
+  if (state.arts) drawArticles(); else setStatus('Loading…');
+  loadArts(() => drawArticles());
+}
+
+function drawArticles() {
+  const split = isSplit();
+  if (!(state.view === 'articles' || (split && state.view === 'article'))) return;
+  if (!state.arts) return;
+  paintBadge();
+  const target = split ? $('side') : $('view');
+  if (!split) setStatus('');
+  if (split && state.view === 'articles') {
+    $('view').textContent = '';
+    $('view').appendChild(el('div', 'placeholder', state.arts.articles.length ? 'Pick an article to read.' : 'Nothing to read yet.'));
+  }
+  redrawInto(target, view => {
+    const all = state.arts.articles;
+    const f = state.afilter;
+    const labels = Array.from(new Set(all.map(a => a.label).filter(Boolean)));
+    const feeds = Array.from(new Set(all.filter(a => !f.label || a.label === f.label).map(a => a.feed).filter(Boolean))).sort();
+    if (f.label && labels.indexOf(f.label) < 0) f.label = '';
+    if (f.feed && feeds.indexOf(f.feed) < 0) f.feed = '';
+
+    const head = el('div', 'listhead');
+    const unread = all.filter(a => !a.read).length;
+    head.appendChild(el('span', 'counts', unread ? unread + ' unread' : 'All read'));
+    const seg = el('div', 'seg');
+    [['unread', 'Unread'], ['all', 'All']].forEach(([v, label]) => {
+      const b = btn(f.list === v ? 'on' : '', label);
+      b.onclick = () => { f.list = v; store.set('alist', v); drawArticles(); };
+      seg.appendChild(b);
+    });
+    head.appendChild(seg);
+    view.appendChild(head);
+
+    if (labels.length > 1 || feeds.length > 1) {
+      const fl = el('div', 'afilters');
+      const sel = (cls, label, opts, cur, set) => {
+        const s = el('select', 'pillsel' + (cur ? ' on' : ''));
+        s.setAttribute('aria-label', label);
+        [['', label]].concat(opts).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if (v === cur) o.selected = true; s.appendChild(o); });
+        s.onchange = () => set(s.value);
+        return s;
+      };
+      if (labels.length > 1) fl.appendChild(sel('', 'All streams', labels.map(l => [l, streamName(l)]), f.label,
+        v => { f.label = v; f.feed = ''; store.set('alabel', v); store.set('afeed', ''); drawArticles(); }));
+      if (feeds.length > 1) fl.appendChild(sel('', 'All sources', feeds.map(x => [x, x]), f.feed,
+        v => { f.feed = v; store.set('afeed', v); drawArticles(); }));
+      view.appendChild(fl);
+    }
+
+    const list = artShown();
+    if (!all.length) {
+      view.appendChild(el('div', 'inlinestatus', 'No articles yet. Articles from your digests show up here after the next run.'));
+      return;
+    }
+    if (!list.length) {
+      view.appendChild(el('div', 'inlinestatus', f.list === 'unread' ? 'All caught up. Switch to All to see read articles.' : 'No articles match.'));
+    } else {
+      const box = el('div', 'artlist');
+      list.forEach(a => box.appendChild(articleRow(a)));
+      view.appendChild(box);
+    }
+    view.appendChild(el('p', 'smallnote', 'Read articles are removed after ' + (state.arts.readHours || 48) + ' hours. Unread ones wait for you for ' +
+                                          (state.arts.keepDays || 60) + ' days. Save anything you want to keep.'));
+  });
+}
+
+function minutes(a) { return a.words ? Math.max(1, Math.round(a.words / 230)) + ' min read' : ''; }
+
+/** "Expires in 4 days" in an unread article's last week; "Read · removed in 41 hours" once read. */
+function expText(a) {
+  const keepDays = (state.arts && state.arts.keepDays) || 60, readHours = (state.arts && state.arts.readHours) || 48;
+  if (a.read) {
+    if (a.saved) return { t: 'Read · saved', warn: false };
+    const at = Date.parse(a.readAt);
+    if (isNaN(at)) return null;
+    const h = Math.max(1, Math.ceil(readHours - (Date.now() - at) / 3600e3));
+    return { t: 'Read · removed in ' + h + ' hour' + (h === 1 ? '' : 's'), warn: false };
+  }
+  if (a.saved) return null;
+  const added = Date.parse(a.addedAt);
+  if (isNaN(added)) return null;
+  const left = keepDays - Math.floor((Date.now() - added) / DAY_MS);
+  if (left > 7) return null;
+  return { t: left <= 1 ? 'Expires today' : 'Expires in ' + left + ' days', warn: true };
+}
+
+function srcLine(a, withTag) {
+  const line = el('div', 'asrc');
+  const who = a.feed && a.site && a.feed.toLowerCase() !== a.site.toLowerCase() ? a.feed + ' · ' + a.site : (a.feed || a.site || '');
+  line.appendChild(el('span', 'an', who));
+  if (withTag && a.label) line.appendChild(el('span', 'stag', streamName(a.label)));
+  return line;
+}
+
+function articleRow(a) {
+  const sel = state.view === 'article' && state.art && state.art.key === a.key;
+  const row = el('div', 'artrow' + (a.read ? ' read' : ' unread') + (sel ? ' sel' : ''));
+  row.dataset.key = a.key;
+  const dot = btn('dot');
+  dot.title = a.read ? 'Mark unread' : 'Mark read';
+  dot.setAttribute('aria-label', dot.title + ': ' + a.title);
+  dot.onclick = e => { e.stopPropagation(); setArtRead(a, !a.read); };
+  row.appendChild(dot);
+  const info = el('div', 'ainfo');
+  info.appendChild(srcLine(a, !state.afilter.label));
+  info.appendChild(el('div', 'atitle', a.title));
+  const meta = el('div', 'ameta');
+  const bits = [minutes(a), relTime(a.date || a.addedAt)].filter(Boolean);
+  if (a.saved && !a.read) bits.push('★ Saved');
+  meta.appendChild(el('span', null, bits.join(' · ')));
+  const x = expText(a);
+  if (x) meta.appendChild(el('span', x.warn ? 'exp' : null, x.t));
+  info.appendChild(meta);
+  row.appendChild(info);
+  if (a.image) {
+    const im = el('img', 'athumb'); im.src = a.image; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+    im.onerror = () => im.remove();
+    row.appendChild(im);
+  }
+  row.onclick = () => openArticle(a);
+  return row;
+}
+
+function setArtRead(a, read) {
+  const was = { read: a.read, readAt: a.readAt };
+  a.read = read; a.readAt = read ? new Date().toISOString() : '';
+  if (state.art && state.art.key === a.key && state.art !== a) { state.art.read = a.read; state.art.readAt = a.readAt; }
+  saveArts();
+  if (state.home) state.home.articlesUnread = state.arts ? state.arts.articles.filter(x => !x.read).length : 0;
+  paintBadge();
+  drawArticles();
+  paintArtHeader();
+  if (state.artExtra.has(a.key) && !(state.arts && state.arts.articles.includes(a))) return;   // not in the list (an old saved one)
+  rpc('apiSetArticleRead', [BOOT.key, a.key, read], null, err => {
+    a.read = was.read; a.readAt = was.readAt; saveArts(); paintBadge(); drawArticles(); paintArtHeader();
+    alert('Couldn\'t update: ' + err.message);
+  });
+}
+
+/** Opens the reading view for a list article, or for a saved or found article card. */
+function openArticle(x) {
+  let a = x && x.title !== undefined && x.url !== undefined ? x : null;
+  if (!a) {
+    const it = x, d = it.data || {};
+    a = findArt(it.key);
+    if (!a) {
+      a = { key: it.key, title: d.title || d.url, url: d.url, site: d.site || '', feed: d.author || it.author || '', label: it.stream || '',
+            image: d.image || '', excerpt: d.excerpt || '', date: it.date || '', addedAt: '', words: 0, read: !!it.read, readAt: '',
+            saved: !!it.saved, text: '', extra: true };
+      state.artExtra.set(a.key, a);
+    }
+  }
+  const from = state.view === 'article' ? state.artFrom : state.view === 'articles' ? 'articles' : state.view;
+  state.artFrom = (from === 'search' || from === 'saved') ? from : 'articles';
+  if (!(state.arts && state.arts.articles.includes(a)) && state.artFrom === 'articles') state.artFrom = 'saved';
+  showArticle(a.key, state.view === 'article' ? 'replace' : 'push');
+}
+
+function articleTitle(a) {
+  const unread = artShown().filter(x => !x.read || x.key === a.key);
+  const i = unread.findIndex(x => x.key === a.key);
+  if (!a.read && i >= 0 && state.artFrom === 'articles') {
+    const total = unread.filter(x => !x.read).length;
+    return (i + 1) + ' of ' + total + ' unread';
+  }
+  return 'Article';
+}
+
+function paintArtSave() {
+  const b = $('artsave'), a = state.art;
+  if (!a) return;
+  b.classList.toggle('on', !!a.saved);
+  b.textContent = a.saved ? '★ Saved' : '☆ Save';
+}
+
+function paintArtHeader() {
+  if (state.view !== 'article' || !state.art) return;
+  const a = state.art;
+  $('title').textContent = articleTitle(a);
+  paintArtSave();
+  const go = document.querySelector('.artbar .go');
+  if (go) go.textContent = a.read ? (nextArticle(a) ? 'Next ›' : 'Back to list') : 'Mark read · next ›';
+  const rt = $('readtoggle');
+  rt.hidden = !a.read;
+  rt.textContent = 'Mark unread';
+}
+
+/** The next unread article after `a` in the list as it's filtered now. */
+function nextArticle(a) {
+  if (state.artFrom !== 'articles') return null;
+  const list = artShown();
+  const i = list.findIndex(x => x.key === a.key);
+  return list.slice(i + 1).find(x => !x.read && x.key !== a.key) || list.slice(0, Math.max(i, 0)).find(x => !x.read && x.key !== a.key) || null;
+}
+
+function showArticle(key, how) {
+  const a = findArt(key);
+  if (!a) { showArticles(how === 'none' ? 'replace' : undefined); return; }
+  state.art = a;
+  nav(how === undefined ? 'push' : how, { view: 'article', key: key, from: state.artFrom }, { v: 'article', key: key });
+  const back = () => {
+    if (state.artFrom === 'saved') { nav('replace', { view: 'saved' }, { v: 'saved' }); showSaved('none'); }
+    else if (state.artFrom === 'search' && state.lastQ) { nav('replace', { view: 'search', q: state.lastQ }); showSearch(state.lastQ, 'none'); }
+    else { nav('replace', { view: 'articles' }, { v: 'articles' }); showArticles('none'); }
+  };
+  chrome('article', 'Article', back);
+  if (isSplit()) drawArticles();
+
+  const view = $('view');
+  const r = el('article', 'reader');
+  r.appendChild(srcLine(a, true));
+  const h = el('h1', 'rtitle', a.title);
+  r.appendChild(h);
+  const by = el('div', 'rby', [relTime(a.date || a.addedAt), minutes(a)].filter(Boolean).join(' · '));
+  r.appendChild(by);
+  const body = el('div', 'artbody', 'Loading article…');
+  r.appendChild(body);
+  view.appendChild(r);
+
+  const bar = el('div', 'artbar');
+  const orig = el('a', null, 'Open original ↗'); orig.href = a.url; orig.rel = 'noreferrer';
+  bar.appendChild(orig);
+  const go = btn('go', 'Mark read · next ›', () => {
+    const next = nextArticle(a);
+    if (!a.read) setArtRead(a, true);
+    if (next) { openArticle(next); return; }
+    back();
+    toast(state.artFrom === 'articles' ? 'All caught up.' : 'Marked read.', 2500);
+  });
+  if (a.extra && !(state.arts && state.arts.articles.includes(a))) go.hidden = true;
+  bar.appendChild(go);
+  view.appendChild(bar);
+  paintArtHeader();
+
+  const fallback = msg => {
+    body.textContent = '';
+    if (a.image) { const c = el('img', 'cover'); c.src = a.image; c.referrerPolicy = 'no-referrer'; body.appendChild(c); }
+    if (a.excerpt) body.appendChild(el('p', null, a.excerpt));
+    const n = el('div', 'note', msg + ' ');
+    const o = el('a', null, 'Read it on the site ↗'); o.href = a.url; o.rel = 'noreferrer';
+    n.appendChild(o);
+    body.appendChild(n);
+  };
+  const show = res => {
+    if (state.view !== 'article' || state.art !== a) return;
+    if (res.error) { fallback(res.error); return; }
+    body.textContent = '';
+    body.appendChild(safeArticle(res.html));
+    if (res.words && !a.words) { a.words = res.words; by.textContent = [relTime(a.date || a.addedAt), minutes(a)].filter(Boolean).join(' · '); saveArts(); }
+  };
+  if (noText(a.url) || a.text === 'skip') { fallback('This link is a video or social post.'); return; }
+  data.get('text:' + a.key).then(copy => {
+    if (copy && copy.html) { show(copy); return; }
+    rpc('apiArticleText', [BOOT.key, a.key, a.url], res => {
+      if (!res.error) { data.put('text:' + a.key, res); a.text = 'ok'; }
+      show(res);
+    }, err => { if (state.art === a) fallback('Couldn\'t load the text: ' + err.message); });
+  });
+}
+
+/** Loads the text of the newest unread articles in the background so they open instantly. */
+function prefetchTexts() {
+  if (!state.arts) return;
+  data.keep(new Set(state.arts.articles.map(a => 'text:' + a.key)), 'text:');
+  const todo = state.arts.articles.filter(a => !a.read && a.text === 'ok').slice(0, 5);
+  (function next() {
+    const a = todo.shift();
+    if (!a) return;
+    const k = 'text:' + a.key;
+    data.has(k).then(have => {
+      if (have) return next();
+      rpc('apiArticleText', [BOOT.key, a.key, a.url], res => { if (!res.error) data.put(k, res); next(); }, () => {});
+    });
+  })();
+}
+
+/* ---------------- saved, search ---------------- */
 
 function showSaved(how) {
   nav(how === undefined ? 'replace' : how, { view: 'saved' }, { v: 'saved' });
@@ -1154,7 +1566,8 @@ function showSaved(how) {
     view.appendChild(el('div', 'listhead', items.length + ' saved'));
     items.forEach(it => {
       if (!it.data) return;
-      view.appendChild(el('div', 'from', 'From ' + streamName(it.stream) + ' · ' + dayName(it.build)));
+      view.appendChild(el('div', 'from', 'From ' + (it.type === 'article' ? 'Articles' + (it.stream ? ' · ' + streamName(it.stream) : '')
+                                                                          : streamName(it.stream) + ' · ' + dayName(it.build))));
       view.appendChild(renderItem(it));
     });
   });
@@ -1163,6 +1576,7 @@ function showSaved(how) {
 function showSearch(q, how) {
   nav(how === undefined ? (state.view === 'search' ? 'replace' : 'push') : how, { view: 'search', q: q });
   chrome('search', 'Search', () => { nav('replace', {}); showToday('none'); });
+  state.lastQ = q;
   $('q').value = q;
   setStatus('Searching…');
   call('apiSearch', [BOOT.key, q], res => {
@@ -1175,25 +1589,16 @@ function showSearch(q, how) {
     let last = '';
     res.items.forEach(it => {
       if (!it.data) return;
-      const g = it.stream + ':' + it.build;
+      const g = (it.type === 'article' ? 'A:' : it.stream + ':') + it.build;
       if (g !== last) {
         last = g;
         const h = el('div', 'group', dayName(it.build));
-        h.appendChild(el('span', null, streamName(it.stream)));
+        h.appendChild(el('span', null, it.type === 'article' ? 'Articles' : streamName(it.stream)));
         view.appendChild(h);
       }
       view.appendChild(renderItem(it));
     });
   });
-}
-
-function showArticles(how) {
-  nav(how === undefined ? 'replace' : how, { view: 'articles' }, { v: 'articles' });
-  chrome('articles', 'Articles');
-  const p = el('div', 'panel');
-  p.appendChild(el('div', 'title', 'Coming in the next build'));
-  p.appendChild(el('p', null, 'The Articles list, with its own read marks, arrives in Phase 2. Until then, articles from your digests show inside each day on Today.'));
-  $('view').appendChild(p);
 }
 
 /* ---------------- Sources ---------------- */
@@ -1309,6 +1714,7 @@ function setSource(id, ch, then) {
     sourcesChanged(res);
     if (res.soon) toast('Collecting in about a minute. Tap ⟳ on Today to check.', 5000);
     loadHome(null, true);
+    loadArts(null, true);
     if (then) then(res);
   }, err => { alert('Couldn\'t save: ' + err.message); if (state.view === 'digests') drawDigests(); });
 }
@@ -1409,6 +1815,7 @@ function showDigest(id, how) {
       : (cur.on ? 'Collected into ' + streamName(cur.effStream) + '. ' + cur.items + ' item' + (cur.items === 1 ? '' : 's') + ' stored. '
                 : 'Off. Its emails are left alone in your inbox. ') + 'Last email ' + when(cur.lastSeen) + '.'));
     if (cur.lastSubject) p.appendChild(el('p', null, 'Latest subject: “' + cur.lastSubject + '”'));
+    p.appendChild(el('p', null, 'Its posts go into the stream you pick. Its articles go into the Articles list, labeled with that stream.'));
     view.appendChild(p);
 
     const rg = el('div'); rg.setAttribute('role', 'radiogroup'); rg.setAttribute('aria-label', 'What to do with ' + cur.name);
@@ -1467,6 +1874,7 @@ function showDigest(id, how) {
       rpc('apiSetSource', [BOOT.key, id, ch], res => {
         sourcesChanged(res);
         loadHome(null, true);
+        loadArts(null, true);
         nav('replace', { view: 'digests' }, { v: 'digests' });
         showDigests('none');
         toast(res.soon ? 'Collecting in about a minute. Tap ⟳ on Today to check.' : 'Saved.', res.soon ? 5000 : 2500);
@@ -1650,14 +2058,13 @@ document.addEventListener('keydown', e => {
 
 $('back').onclick = () => { if (state.back) state.back(); };
 $('readtoggle').onclick = () => {
+  if (state.view === 'article' && state.art) { setArtRead(state.art, !state.art.read); return; }
   const d = state.cur && findDay(state.cur.stream, state.cur.day);
   if (d) setRead(d.stream, d.day, !d.read);
 };
+$('artsave').onclick = () => { const a = state.art; if (a) toggleSave(a.key, !a.saved, a.label || ''); };
 document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
   state.mode = b.dataset.m; store.set('mode2', state.mode); place.rerender();
-});
-document.querySelectorAll('#types button').forEach(b => b.onclick = () => {
-  state.type = b.dataset.t; store.set('type', state.type); place.rerender();
 });
 $('lookup').onsubmit = e => {
   e.preventDefault();
@@ -1681,6 +2088,7 @@ function onHistory(st) {
   else if (st.view === 'saved') showSaved('none');
   else if (st.view === 'search' && st.q) showSearch(st.q, 'none');
   else if (st.view === 'articles') showArticles('none');
+  else if (st.view === 'article' && st.key) { state.artFrom = st.from || 'articles'; showArticle(st.key, 'none'); }
   else if (st.view === 'sources') showSources('none');
   else if (st.view === 'digests') showDigests('none');
   else if (st.view === 'digest' && st.id) showDigest(st.id, 'none');
@@ -1690,38 +2098,62 @@ function onHistory(st) {
 if (BOOT.app) window.addEventListener('popstate', e => onHistory(e.state));
 else { try { google.script.history.setChangeHandler(e => onHistory(e.state)); } catch (e) {} }
 
-// ⟳ and coming back to the app after a while both check for new days.
+// Switching between phone and desktop widths redraws the current screen.
+WIDE.addEventListener('change', () => {
+  if (!$('signin').hidden) return;
+  const st = BOOT.app ? history.state : null;
+  if (state.view === 'day' && state.cur) openDay(state.cur.stream, state.cur.day, 'none');
+  else if (state.view === 'article' && state.art) showArticle(state.art.key, 'none');
+  else onHistory(st || { view: state.view });
+});
+window.addEventListener('resize', setHH);
+
+// ⟳ and coming back to the app after a while both check for new days and articles.
 let loadedAt = 0;
 function loadHome(then, quiet) {
   rpc('apiHome', [BOOT.key], home => {
     state.home = home; loadedAt = Date.now();
+    if (state.arts) home.articlesUnread = state.arts.articles.filter(a => !a.read).length;
     store.set('home', JSON.stringify(home));
     paintBadge();
     if (then) then(home);
-    else if (state.view === 'today') drawToday();
+    else if (state.view === 'today' || (isSplit() && state.view === 'day')) drawToday();
     prefetch(home.days);
   }, err => { if (!quiet) setStatus('Something went wrong: ' + err.message); });
 }
-$('refresh').onclick = () => { setStatus('Checking…'); loadHome(() => { if (state.view === 'today') drawToday(); }); };
+$('refresh').onclick = () => {
+  if (state.view === 'articles' || state.view === 'article') { toast('Checking…', 1500); loadArts(() => drawArticles()); return; }
+  if (state.view === 'today') setStatus('Checking…');
+  loadHome(() => drawToday());
+};
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && state.view === 'today' && Date.now() - loadedAt > 15 * 60000) loadHome();
+  if (document.visibilityState !== 'visible' || Date.now() - loadedAt < 15 * 60000) return;
+  if (state.view === 'today') loadHome();
+  else if (state.view === 'articles') { loadedAt = Date.now(); loadArts(() => drawArticles(), true); }
 });
 
 function start() {
   const qs = new URLSearchParams(location.search);
   const want = qs.get('day') && qs.get('s') ? { stream: qs.get('s'), day: qs.get('day') } : null;
   const copy = store.json('home');
-  if (copy && copy.streams) { state.home = copy; paintBadge(); }
+  if (copy && copy.streams) { state.home = copy; }
   state.sources = store.json('sources');
+  const arts = store.json('arts');
+  if (arts && arts.articles) state.arts = arts;
+  paintBadge();
   if (want) openDay(want.stream, want.day, 'replace');
   else if (qs.get('v') === 'sources') showSources('replace');
   else if (qs.get('v') === 'saved') showSaved('replace');
+  else if (qs.get('v') === 'articles') showArticles('replace');
+  else if (qs.get('v') === 'article' && qs.get('key') && findArt(qs.get('key'))) { state.artFrom = 'articles'; showArticle(qs.get('key'), 'replace'); }
+  else if (qs.get('v') === 'article') showArticles('replace');
   else showToday('replace');
   if (BOOT.post) { $('q').value = BOOT.post; lookup(BOOT.post); }
   loadHome(() => {
-    if (state.view === 'today') drawToday();
-    else if (state.view === 'day') paintReadToggle();
+    if (state.view === 'today' || (isSplit() && state.view === 'day')) drawToday();
+    if (state.view === 'day') paintReadToggle();
   });
+  if (state.view !== 'articles') loadArts(() => { if (state.view === 'article') paintArtHeader(); drawArticles(); }, true);
 }
 
 /**
