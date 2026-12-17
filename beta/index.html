@@ -144,6 +144,9 @@
   .artrow.read .ainfo { opacity: .62; }
   .ainfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .asrc { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-width: 0; }
+  .fav { width: 16px; height: 16px; border-radius: 4px; flex: none; object-fit: contain; }
+  .tag.withfav { display: flex; align-items: center; gap: 6px; }
+  .reader .asrc .fav { width: 20px; height: 20px; }
   .asrc .an { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   .atitle { font-size: 16px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
   .artrow.unread .atitle { font-weight: 700; }
@@ -739,7 +742,11 @@ function setSaved(key, on) {
 /** An article card (used in Saved and Search). Tapping it opens the reading view. */
 function renderArticle(d, it) {
   const c = el('article', 'card art');
-  c.appendChild(el('div', 'tag', (d.site || '') + (d.author ? ' · ' + d.author : '')));
+  const tag = el('div', 'tag withfav');
+  const fav = siteIcon(d.url);
+  if (fav) tag.appendChild(fav);
+  tag.appendChild(el('span', null, (d.site || '') + (d.author ? ' · ' + d.author : '')));
+  c.appendChild(tag);
   const h = el('h2');
   const open = () => openArticle(it || { key: articleKeyOf(d.url), type: 'article', data: d });
   h.appendChild(btn(null, d.title, open));
@@ -1389,8 +1396,22 @@ function expText(a) {
   return { t: left <= 1 ? 'Expires today' : 'Expires in ' + left + ' days', warn: true };
 }
 
+/** The site's icon (from Google's favicon service), or nothing if it doesn't load. */
+function siteIcon(url) {
+  const host = (String(url || '').split('/')[2] || '').toLowerCase();
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return null;
+  const im = el('img', 'fav');
+  im.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=64';
+  im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+  im.setAttribute('aria-hidden', 'true');
+  im.onerror = () => im.remove();
+  return im;
+}
+
 function srcLine(a, withTag) {
   const line = el('div', 'asrc');
+  const fav = siteIcon(a.url);
+  if (fav) line.appendChild(fav);
   const who = a.feed && a.site && a.feed.toLowerCase() !== a.site.toLowerCase() ? a.feed + ' · ' + a.site : (a.feed || a.site || '');
   line.appendChild(el('span', 'an', who));
   if (withTag && a.label) line.appendChild(el('span', 'stag', streamName(a.label)));
