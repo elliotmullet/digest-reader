@@ -1563,10 +1563,10 @@ function showArticle(key, how) {
     }
   };
   if (noText(a.url) || a.text === 'skip') { fallback('This link is a video or social post.'); return; }
-  data.get('text:' + a.key).then(copy => {
+  data.get('tx2:' + a.key).then(copy => {
     if (copy && copy.html) { show(copy); return; }
     rpc('apiArticleText', [BOOT.key, a.key, a.url], res => {
-      if (!res.error) { data.put('text:' + a.key, res); a.text = 'ok'; }
+      if (!res.error) { data.put('tx2:' + a.key, res); a.text = 'ok'; }
       show(res);
     }, err => { if (state.art === a) fallback('Couldn\'t load the text: ' + err.message); });
   });
@@ -1575,12 +1575,12 @@ function showArticle(key, how) {
 /** Loads the text of the newest unread articles in the background so they open instantly. */
 function prefetchTexts() {
   if (!state.arts) return;
-  data.keep(new Set(state.arts.articles.map(a => 'text:' + a.key)), 'text:');
+  data.keep(new Set(state.arts.articles.map(a => 'tx2:' + a.key)), 'tx2:');
   const todo = state.arts.articles.filter(a => !a.read && a.text === 'ok').slice(0, 5);
   (function next() {
     const a = todo.shift();
     if (!a) return;
-    const k = 'text:' + a.key;
+    const k = 'tx2:' + a.key;
     data.has(k).then(have => {
       if (have) return next();
       rpc('apiArticleText', [BOOT.key, a.key, a.url], res => { if (!res.error) data.put(k, res); next(); }, () => {});
