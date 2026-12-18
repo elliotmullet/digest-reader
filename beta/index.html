@@ -2480,16 +2480,28 @@ function zoomAt(s, cx, cy, from, ax, ay) {
 }
 function resetZoom() { zoom.s = 1; applyZoom(); }
 
+/* The viewer adds one step to the back history, so the phone's Back gesture
+   closes it and returns to the feed; a second Back leaves the screen. */
+const lbOpen = () => $('lb').classList.contains('on');
+
 function openLightbox(list, i, base) {
   lb.list = list; lb.i = i; lb.base = base;
   showLb();
   $('lb').classList.add('on');
+  if (BOOT.app && !lb.pushed) {
+    lb.pushed = true;
+    try { history.pushState(Object.assign({}, history.state, { lb: true }), '', location.href); } catch (e) { lb.pushed = false; }
+  }
 }
 
-function closeLb() {
+/** Closes the viewer. fromBack: the Back gesture already removed its history step. */
+function closeLb(fromBack) {
   resetZoom();
   $('lb').classList.remove('on');
   $('lbstage').textContent = '';
+  if (!lb.pushed) return;
+  lb.pushed = false;
+  if (!fromBack) { lb.skipPop = true; history.back(); }
 }
 
 function showLb() {
@@ -2655,7 +2667,12 @@ function onHistory(st) {
   else if (st.view === 'streams') showStreams('none');
   else showToday('none');
 }
-if (BOOT.app) window.addEventListener('popstate', e => onHistory(e.state));
+if (BOOT.app) window.addEventListener('popstate', e => {
+  if (lb.skipPop) { lb.skipPop = false; return; }          // the viewer removing its own step
+  if (lbOpen()) { closeLb(true); return; }                 // Back while viewing: just close it
+  if (e.state && e.state.lb) { lb.skipPop = true; history.back(); return; }   // Forward onto a closed viewer's step
+  onHistory(e.state);
+});
 else { try { google.script.history.setChangeHandler(e => onHistory(e.state)); } catch (e) {} }
 
 // Switching between phone and desktop widths redraws the current screen.
