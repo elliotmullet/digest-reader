@@ -335,6 +335,21 @@
     border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center;
     justify-content: center; font-size: 22px; font-weight: 700; pointer-events: none; }
   .vwrap video { width: 100%; }
+
+  /* Instagram cards */
+  .igtag { margin-left: auto; align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  .vbadge { color: var(--accent); font-size: 13px; margin-left: 3px; }
+  .igmedia { position: relative; margin-top: 10px; cursor: zoom-in; }
+  .igmedia.post { cursor: pointer; }
+  .igmedia img { width: 100%; max-height: 75vh; object-fit: contain; border-radius: 10px; background: #000; display: block; min-height: 120px; }
+  .igcount { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; font-weight: 600;
+    border-radius: 999px; padding: 4px 10px; pointer-events: none; }
+  .igcap { margin-top: 10px; }
+  .igcap.clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .igframe { width: 100%; border: 0; border-radius: 10px; background: #fff; display: block; margin-top: 10px; }
+  .ighint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .foot .linkbtn { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -804,8 +819,103 @@ function safeArticle(html) {
   return out;
 }
 
+/* ---------------- Instagram cards ---------------- */
+
+const igCount = n => n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, '') + 'M'
+                   : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n.toLocaleString();
+
+/**
+ * An Instagram post: Digest's copy of the photo (Instagram's own photo links
+ * won't load outside Instagram and expire), the caption, and View post, which
+ * shows Instagram's own viewer (all photos and videos) inside the card.
+ */
+function renderIg(d, it) {
+  const c = el('article', 'card ig');
+  const h = postHead({ avatar: d.avatar, name: d.name, user: d.user, created: d.created });
+  if (d.verified) h.querySelector('b').appendChild(el('span', 'vbadge', '✓'));
+  h.appendChild(el('span', 'igtag', 'Instagram'));
+  c.appendChild(h);
+  const n = (d.media && d.media.length) || 1;
+  const many = n > 1 || d.video;
+  const holder = el('div');
+  c.appendChild(holder);
+  let viewing = false;
+  const photo = () => {
+    holder.textContent = '';
+    if (!d.cover) return;
+    const box = el('div', 'igmedia' + (many ? ' post' : ''));
+    const img = el('img'); img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.alt = (d.media && d.media[0] && d.media[0].alt) || '';
+    img.src = d.cover;
+    img.onerror = () => box.remove();
+    box.appendChild(img);
+    if (d.video) box.appendChild(el('div', 'play', '▶'));
+    if (n > 1) box.appendChild(el('span', 'igcount', '1 / ' + n));
+    box.title = many ? 'View the post' : 'Open the photo';
+    box.onclick = () => {
+      if (many) { toggle(); return; }
+      openLightbox([{ kind: 'photo', view: d.cover, full: d.cover }], 0, 'instagram-' + d.user + '-' + d.id);
+    };
+    holder.appendChild(box);
+  };
+  const frame = () => {
+    holder.textContent = '';
+    const f = el('iframe', 'igframe');
+    const w = Math.min(c.clientWidth || 360, 720) - 32;
+    const m0 = d.media && d.media[0];
+    const ratio = m0 && m0.w && m0.h ? Math.min(m0.h / m0.w, 1.6) : 1.25;
+    f.style.height = Math.round(w * ratio + 190) + 'px';
+    f.src = 'https://www.instagram.com/' + (d.video && /\/reel\//.test(d.url) ? 'reel' : 'p') + '/' + d.id + '/embed/';
+    f.title = 'Instagram post by @' + d.user;
+    f.setAttribute('allowfullscreen', '');
+    f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+    f.setAttribute('scrolling', 'no');
+    f.referrerPolicy = 'strict-origin';
+    holder.appendChild(f);
+    holder.appendChild(el('div', 'ighint', 'Blank? An ad blocker like AdGuard may be blocking instagram.com. Add it to its exclusions, or use Imginn.'));
+  };
+  const viewBtn = btn('linkbtn', many ? (d.video ? '▶ Play post' : 'View all ' + n) : 'View post');
+  const toggle = () => {
+    viewing = !viewing;
+    if (viewing) frame(); else photo();
+    viewBtn.textContent = viewing ? 'Hide post' : many ? (d.video ? '▶ Play post' : 'View all ' + n) : 'View post';
+  };
+  viewBtn.onclick = toggle;
+  photo();
+  if (!d.cover) toggle();
+
+  const text = String(d.text || '');
+  if (text) {
+    const t = el('div', 'text igcap'); linkify(t, text); c.appendChild(t);
+    if (text.length > 320 || text.split('\n').length > 6) {
+      t.classList.add('clamp');
+      const more = btn('linkbtn', 'Show more', () => { t.classList.toggle('clamp'); more.textContent = t.classList.contains('clamp') ? 'Show more' : 'Show less'; });
+      c.appendChild(more);
+    }
+  }
+  if (d.fromDigest) c.appendChild(el('div', 'meta', 'Shown from Digest\'s copy. Instagram didn\'t share the full caption.'));
+  const f = el('div', 'foot');
+  if (typeof d.likes === 'number') f.appendChild(el('span', null, '♥ ' + igCount(d.likes)));
+  if (typeof d.comments === 'number') f.appendChild(el('span', null, '💬 ' + igCount(d.comments)));
+  f.appendChild(viewBtn);
+  const open = el('a', null, 'Instagram ↗'); open.href = d.url; open.rel = 'noreferrer'; f.appendChild(open);
+  const imginn = el('a', null, 'Imginn ↗'); imginn.href = 'https://imginn.com/p/' + d.id + '/'; imginn.rel = 'noreferrer'; f.appendChild(imginn);
+  if (it) f.appendChild(saveBtn(it));
+  c.appendChild(f);
+  return c;
+}
+
+// Instagram's viewer reports its height; size the matching frame to fit.
+window.addEventListener('message', e => {
+  if (!/^https:\/\/www\.instagram\.com$/.test(e.origin)) return;
+  let m = e.data;
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (err) { return; } }
+  const hgt = m && m.type === 'MEASURE' && m.details && Number(m.details.height);
+  if (!hgt) return;
+  document.querySelectorAll('iframe.igframe').forEach(f => { if (f.contentWindow === e.source) f.style.height = Math.ceil(hgt) + 'px'; });
+});
+
 function renderItem(it) {
-  const c = it.type === 'article' ? renderArticle(it.data, it) : renderX(it.data, false, it);
+  const c = it.type === 'article' ? renderArticle(it.data, it) : it.type === 'ig' ? renderIg(it.data, it) : renderX(it.data, false, it);
   c.dataset.key = it.key;
   return c;
 }
@@ -1032,7 +1142,7 @@ function sortTime(items, dir) {
   return items.slice().sort((a, b) => dir * ((Date.parse(a.date) || 0) - (Date.parse(b.date) || 0)));
 }
 
-function groupKey(it) { return (it.type === 'article' ? 'a|' : 'x|') + it.author; }
+function groupKey(it) { return (it.type === 'article' ? 'a|' : it.type === 'ig' ? 'i|' : 'x|') + it.author; }
 
 function groupLabel(it) {
   const d = it.data || {};
