@@ -321,6 +321,11 @@
   #lbstage img { transform-origin: 0 0; will-change: transform; -webkit-user-drag: none; }
   #lb.zoomed #lbstage img { cursor: grab; }
   #lb.zoomed .lbnav { display: none; }
+  #lbvol { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 3; width: 44px; height: 180px;
+    border-radius: 22px; background: rgba(0,0,0,.6); display: flex; flex-direction: column; align-items: center;
+    justify-content: flex-end; padding: 10px 0; gap: 8px; color: #fff; font-size: 16px; pointer-events: none; }
+  #lbvol .track { position: relative; width: 6px; flex: 1; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+  #lbvol .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 3px; }
   .lbbar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
     padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); z-index: 2;
     background: linear-gradient(rgba(0,0,0,.6), transparent); }
@@ -353,6 +358,11 @@
   .igframe { width: 100%; border: 0; border-radius: 10px; background: #fff; display: block; margin-top: 10px; }
   .ighint { font-size: 12px; color: var(--muted); margin-top: 6px; }
   .foot .linkbtn { font-size: 13px; }
+  .rename { display: flex; gap: 8px; align-items: center; width: 100%; }
+  .rename input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 7px 12px; border-radius: 10px;
+    border: 1px solid var(--accent); background: var(--bg); color: var(--text); }
+  .rescan { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+  .rescan p { margin: 0; flex: 1 1 220px; }
   /* Install app is for phones only */
   @media (min-width: 1000px), (hover: hover) and (pointer: fine) { #installbtn { display: none !important; } }
 </style>
@@ -418,6 +428,7 @@
     <button class="lbbtn" id="lbdl">⬇ Download</button><button class="lbbtn" id="lbclose">✕</button></div>
   <button class="lbnav" id="lbprev" aria-label="Previous">‹</button>
   <div id="lbstage"></div>
+  <div id="lbvol" hidden><div class="track"><div class="fill"></div></div><span class="ico">🔊</span></div>
   <button class="lbnav" id="lbnext" aria-label="Next">›</button>
 </div>
 
@@ -1043,6 +1054,7 @@ function drawToday() {
       ? unread + ' unread day' + (unread > 1 ? 's' : '')
       : mine.length + ' day' + (mine.length === 1 ? '' : 's') + ', all read';
     if (!shownDays.length) view.appendChild(el('div', 'inlinestatus', mine.length ? 'All caught up. Switch to All to see read days.' : 'Nothing here yet.'));
+    view.appendChild(rescanButton('smalllink', 'Missing a digest? Check Gmail now'));
   });
 }
 
@@ -1943,6 +1955,10 @@ function drawSources() {
   box.appendChild(srow({ left: icon('news'), name: 'Newsletters', sub: count('newsletter'), onclick: () => showKind('newsletter') }));
   box.appendChild(srow({ left: icon('feeds'), name: 'Feeds', sub: count('feed'), onclick: () => showKind('feed') }));
   rest.appendChild(box);
+  const rs = el('div', 'panel rescan'); rs.style.marginTop = '14px';
+  rs.appendChild(el('p', null, 'Digests are collected each morning at about 7:30; newsletters and feeds every hour. Something missing?'));
+  rs.appendChild(rescanButton('pill primary', '⟳ Check Gmail now'));
+  rest.appendChild(rs);
   if (BOOT.app) rest.appendChild(btn('smalllink', 'Disconnect this device', disconnect));
 }
 
@@ -2406,16 +2422,23 @@ function newStreamForm(done, cancel) {
 function showStreams(how) {
   nav(how === undefined ? 'push' : how, { view: 'streams' }, { v: 'streams' });
   chrome('streams', 'Streams', () => { nav('replace', { view: 'sources' }, { v: 'sources' }); showSources('none'); });
+  state.renaming = null;
   const draw = () => {
     if (state.view !== 'streams') return;
     const view = $('view'); view.textContent = ''; setStatus('');
     const src = state.sources;
     if (src.streams.length) {
       const box = el('div', 'rows');
-      src.streams.forEach(st => box.appendChild(srow({ left: icon('streams'), name: st.name,
-        sub: st.days + ' day' + (st.days === 1 ? '' : 's') + ' · ' + st.sources + ' source' + (st.sources === 1 ? '' : 's'),
-        onclick: () => { state.stream = st.id; store.set('stream', st.id); showToday(); } })));
+      src.streams.forEach(st => {
+        if (state.renaming === st.id) { box.appendChild(renameRow(st, draw)); return; }
+        const ren = btn('chipbtn', 'Rename', () => { state.renaming = st.id; draw(); });
+        ren.setAttribute('aria-label', 'Rename ' + st.name);
+        box.appendChild(srow({ left: icon('streams'), name: st.name,
+          sub: st.days + ' day' + (st.days === 1 ? '' : 's') + ' · ' + st.sources + ' source' + (st.sources === 1 ? '' : 's'),
+          right: ren, mainClick: () => { state.stream = st.id; store.set('stream', st.id); showToday(); } }));
+      });
       view.appendChild(box);
+      view.appendChild(el('p', 'smallnote', 'Renaming keeps a stream\'s days, read marks, and sources. Its articles\' label changes too.'));
     } else view.appendChild(el('div', 'status', 'No streams yet.'));
     const p = el('div', 'panel'); p.style.marginTop = '14px';
     p.appendChild(el('div', 'title', 'New stream'));
@@ -2427,6 +2450,83 @@ function showStreams(how) {
   };
   if (state.sources) draw(); else setStatus('Loading…');
   loadSources(draw);
+}
+
+/** A stream row turned into a name box with Save and Cancel. */
+function renameRow(st, redraw) {
+  const r = el('div', 'row');
+  const f = el('form', 'rename');
+  const inp = el('input'); inp.value = st.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'New name for ' + st.name);
+  const save = btn('chipbtn on', 'Save'); save.type = 'submit';
+  f.appendChild(inp); f.appendChild(save);
+  const x = btn('chipbtn', '✕', () => { state.renaming = null; redraw(); });
+  x.setAttribute('aria-label', 'Cancel'); x.title = 'Cancel';
+  f.appendChild(x);
+  r.appendChild(f);
+  f.onsubmit = e => {
+    e.preventDefault();
+    const name = inp.value.replace(/\s+/g, ' ').trim();
+    if (!name) { inp.focus(); return; }
+    if (name === st.name) { state.renaming = null; redraw(); return; }
+    save.disabled = true; save.textContent = 'Saving…';
+    rpc('apiRenameStream', [BOOT.key, st.id, name], res => {
+      sourcesChanged(res);
+      renamedStream(res.stream.id, res.stream.name);
+      state.renaming = null;
+      redraw();
+      toast('Renamed to ' + res.stream.name + '.', 2500);
+    }, err => { save.disabled = false; save.textContent = 'Save'; alert('Couldn\'t rename it: ' + err.message); });
+  };
+  setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  return r;
+}
+
+/** Updates the stream's name everywhere the app keeps a copy. */
+function renamedStream(id, name) {
+  [state.home && state.home.streams, state.arts && state.arts.streams].forEach(list => {
+    const s = list && list.find(x => x.id === id);
+    if (s) s.name = name;
+  });
+  if (state.home) store.set('home', JSON.stringify(state.home));
+  saveArts();
+}
+
+/* ---------------- Check Gmail now ---------------- */
+
+/** Runs a collect right away (digests, newsletters, and feeds), then refreshes everything. */
+function rescan(b) {
+  if (state.rescanning) return;
+  state.rescanning = true;
+  const paint = busy => document.querySelectorAll('.rescanbtn').forEach(x => {
+    x.disabled = busy; x.textContent = busy ? 'Checking Gmail…' : x.dataset.label;
+  });
+  document.querySelectorAll('.rescanbtn').forEach(x => { x.dataset.label = x.dataset.label || x.textContent; });
+  paint(true);
+  toast('Checking Gmail. This can take a minute.', 120000);
+  const done = msg => {
+    state.rescanning = false;
+    paint(false);
+    toast(msg, 5000);
+  };
+  rpc('apiRescan', [BOOT.key], r => {
+    if (r.busy) { done('A check is already running. Try again in a minute.'); return; }
+    const arts = (r.articles || 0) + (r.newsletterPosts || 0) + (r.feedPosts || 0);
+    const bits = [];
+    if (r.posts) bits.push(r.posts + ' post' + (r.posts === 1 ? '' : 's'));
+    if (arts) bits.push(arts + ' article' + (arts === 1 ? '' : 's'));
+    if (r.newSources) bits.push(r.newSources + ' new source' + (r.newSources === 1 ? '' : 's'));
+    done(bits.length ? 'Added ' + bits.join(', ') + '.' : 'Nothing new in Gmail.');
+    loadHome(null, true);
+    loadArts(() => drawArticles(), true);
+    loadSources(() => { if (state.view === 'sources') drawSources(); else if (state.view === 'kind') drawKind(); }, true);
+  }, err => done('Couldn\'t check Gmail: ' + err.message));
+}
+
+function rescanButton(cls, text) {
+  const b = btn(cls + ' rescanbtn', state.rescanning ? 'Checking Gmail…' : text, e => rescan(e.currentTarget));
+  b.dataset.label = text;
+  b.disabled = !!state.rescanning;
+  return b;
 }
 
 /* ---------------- lookup ---------------- */
@@ -2508,6 +2608,7 @@ function showLb() {
   const m = lb.list[lb.i];
   const stage = $('lbstage'); stage.textContent = '';
   resetZoom();
+  $('lbvol').hidden = true;
   if (m.kind === 'photo') {
     const img = el('img'); img.referrerPolicy = 'no-referrer'; img.alt = ''; img.draggable = false;
     img.src = m.view;
@@ -2572,6 +2673,28 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') stepLb(-1);
   else if (e.key === 'ArrowRight') stepLb(1);
 });
+/* Video gestures: swipe up for full screen; up and down on the middle of the right edge for volume. */
+const lbVideo = () => $('lbstage').querySelector('video');
+function videoFullscreen(v) {
+  const go = v.requestFullscreen ? v.requestFullscreen() : v.webkitEnterFullscreen ? v.webkitEnterFullscreen() : null;
+  Promise.resolve(go).then(() => {
+    if (v.videoWidth > v.videoHeight && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+  }).catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (e) {} }
+});
+let volTimer = null;
+function showVol(v) {
+  const box = $('lbvol'), lvl = v.muted ? 0 : v.volume;
+  box.querySelector('.fill').style.height = Math.round(lvl * 100) + '%';
+  box.querySelector('.ico').textContent = lvl === 0 ? '🔇' : lvl < .5 ? '🔉' : '🔊';
+  box.hidden = false;
+  clearTimeout(volTimer); volTimer = setTimeout(() => { box.hidden = true; }, 900);
+}
+/** Starts in the volume strip: the middle half of the screen's height, on the right fifth. */
+const inVolStrip = (x, y) => x > window.innerWidth * 0.8 && y > window.innerHeight * 0.25 && y < window.innerHeight * 0.75;
+
 (() => {
   const lbEl = $('lb'), pts = new Map();
   let g = null, lastTap = null;
@@ -2581,13 +2704,26 @@ document.addEventListener('keydown', e => {
   lbEl.addEventListener('pointerdown', e => {
     if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 1) g = { x: e.clientX, y: e.clientY, t: Date.now(), zx: zoom.x, zy: zoom.y, pinched: false, moved: false, d0: 0 };
+    if (pts.size === 1) {
+      g = { x: e.clientX, y: e.clientY, t: Date.now(), zx: zoom.x, zy: zoom.y, pinched: false, moved: false, d0: 0 };
+      const v = lbVideo();
+      if (v && e.pointerType !== 'mouse' && inVolStrip(e.clientX, e.clientY)) { g.vol = v; g.v0 = v.muted ? 0 : v.volume; }
+    }
     else if (pts.size === 2 && g && lbImg()) { g.pinched = true; g.d0 = dist(); g.m0 = mid(); g.from = Object.assign({}, zoom); }
   });
   lbEl.addEventListener('pointermove', e => {
     if (!g || !pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1 && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 10) g.moved = true;
+    if (pts.size === 1 && g.vol) {
+      const dy = e.clientY - g.y;
+      if (Math.abs(dy) < 12 && !g.volOn) return;
+      g.volOn = true;
+      const lvl = Math.min(1, Math.max(0, g.v0 - dy / (window.innerHeight * 0.45)));
+      g.vol.volume = lvl; g.vol.muted = lvl === 0;
+      showVol(g.vol);
+      return;
+    }
     if (pts.size === 2 && g.d0) { const m = mid(); zoomAt(g.from.s * dist() / g.d0, m.x, m.y, g.from, g.m0.x, g.m0.y); }
     else if (pts.size === 1 && zoom.s > 1) { zoom.x = g.zx + e.clientX - g.x; zoom.y = g.zy + e.clientY - g.y; applyZoom(); }
   });
@@ -2599,7 +2735,7 @@ document.addEventListener('keydown', e => {
     }
     if (pts.size || !g) return;
     const gg = g; g = null;
-    if (gg.pinched || e.type === 'pointercancel') return;
+    if (gg.pinched || gg.volOn || e.type === 'pointercancel') return;
     if (!gg.moved && Date.now() - gg.t < 300 && e.target.tagName === 'IMG' && lbImg()) {
       const now = Date.now();
       if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
@@ -2610,6 +2746,10 @@ document.addEventListener('keydown', e => {
     }
     if (zoom.s > 1) return;
     const dx = e.clientX - gg.x, dy = e.clientY - gg.y;
+    const v = lbVideo();
+    if (v && dy < -70 && Math.abs(dy) > Math.abs(dx) * 1.5) { videoFullscreen(v); return; }
+    // Leave sideways drags along a video's control bar (the seek bar) alone.
+    if (v && gg.y > window.innerHeight - 110 && Math.abs(dx) > Math.abs(dy)) return;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepLb(dx < 0 ? 1 : -1);
     else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) closeLb();
   };
