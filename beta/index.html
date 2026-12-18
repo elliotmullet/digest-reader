@@ -321,11 +321,17 @@
   #lbstage img { transform-origin: 0 0; will-change: transform; -webkit-user-drag: none; }
   #lb.zoomed #lbstage img { cursor: grab; }
   #lb.zoomed .lbnav { display: none; }
-  #lbvol { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 3; width: 44px; height: 180px;
-    border-radius: 22px; background: rgba(0,0,0,.6); display: flex; flex-direction: column; align-items: center;
-    justify-content: flex-end; padding: 10px 0; gap: 8px; color: #fff; font-size: 16px; pointer-events: none; }
-  #lbvol .track { position: relative; width: 6px; flex: 1; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
-  #lbvol .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 3px; }
+  /* Volume on-screen display */
+  #lbvol { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 3; width: min(260px, 70vw);
+    border-radius: 18px; background: rgba(20,20,20,.78); display: flex; align-items: center; gap: 12px;
+    padding: 14px 18px; color: #fff; pointer-events: none; box-shadow: 0 6px 24px rgba(0,0,0,.4);
+    opacity: 1; transition: opacity .25s; }
+  #lbvol.fade { opacity: 0; }
+  #lbvol .ico { font-size: 24px; line-height: 1; width: 28px; text-align: center; }
+  #lbvol .track { position: relative; height: 6px; flex: 1; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+  #lbvol .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; border-radius: 3px; }
+  #lbvol .pct { font-size: 15px; font-weight: 700; min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+  #lb:fullscreen { background: #000; }
   .lbbar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
     padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); z-index: 2;
     background: linear-gradient(rgba(0,0,0,.6), transparent); }
@@ -428,7 +434,7 @@
     <button class="lbbtn" id="lbdl">⬇ Download</button><button class="lbbtn" id="lbclose">✕</button></div>
   <button class="lbnav" id="lbprev" aria-label="Previous">‹</button>
   <div id="lbstage"></div>
-  <div id="lbvol" hidden><div class="track"><div class="fill"></div></div><span class="ico">🔊</span></div>
+  <div id="lbvol" hidden role="status" aria-live="polite"><span class="ico">🔊</span><div class="track"><div class="fill"></div></div><span class="pct">100%</span></div>
   <button class="lbnav" id="lbnext" aria-label="Next">›</button>
 </div>
 
@@ -2596,6 +2602,7 @@ function openLightbox(list, i, base) {
 
 /** Closes the viewer. fromBack: the Back gesture already removed its history step. */
 function closeLb(fromBack) {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   resetZoom();
   $('lb').classList.remove('on');
   $('lbstage').textContent = '';
@@ -2609,6 +2616,7 @@ function showLb() {
   const stage = $('lbstage'); stage.textContent = '';
   resetZoom();
   $('lbvol').hidden = true;
+  clearTimeout(volTimer);
   if (m.kind === 'photo') {
     const img = el('img'); img.referrerPolicy = 'no-referrer'; img.alt = ''; img.draggable = false;
     img.src = m.view;
@@ -2676,7 +2684,9 @@ document.addEventListener('keydown', e => {
 /* Video gestures: swipe up for full screen; up and down on the middle of the right edge for volume. */
 const lbVideo = () => $('lbstage').querySelector('video');
 function videoFullscreen(v) {
-  const go = v.requestFullscreen ? v.requestFullscreen() : v.webkitEnterFullscreen ? v.webkitEnterFullscreen() : null;
+  const box = $('lb');
+  if (document.fullscreenElement) return;
+  const go = box.requestFullscreen ? box.requestFullscreen({ navigationUI: 'hide' }) : v.webkitEnterFullscreen ? v.webkitEnterFullscreen() : null;
   Promise.resolve(go).then(() => {
     if (v.videoWidth > v.videoHeight && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
   }).catch(() => {});
@@ -2686,11 +2696,13 @@ document.addEventListener('fullscreenchange', () => {
 });
 let volTimer = null;
 function showVol(v) {
-  const box = $('lbvol'), lvl = v.muted ? 0 : v.volume;
-  box.querySelector('.fill').style.height = Math.round(lvl * 100) + '%';
-  box.querySelector('.ico').textContent = lvl === 0 ? '🔇' : lvl < .5 ? '🔉' : '🔊';
-  box.hidden = false;
-  clearTimeout(volTimer); volTimer = setTimeout(() => { box.hidden = true; }, 900);
+  const box = $('lbvol'), lvl = v.muted ? 0 : v.volume, pct = Math.round(lvl * 100);
+  box.querySelector('.fill').style.width = pct + '%';
+  box.querySelector('.pct').textContent = pct + '%';
+  box.querySelector('.ico').textContent = lvl === 0 ? '🔇' : lvl < .34 ? '🔈' : lvl < .67 ? '🔉' : '🔊';
+  box.hidden = false; box.classList.remove('fade');
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => { box.classList.add('fade'); volTimer = setTimeout(() => { box.hidden = true; }, 250); }, 1000);
 }
 /** Starts in the volume strip: the middle half of the screen's height, on the right fifth. */
 const inVolStrip = (x, y) => x > window.innerWidth * 0.8 && y > window.innerHeight * 0.25 && y < window.innerHeight * 0.75;
