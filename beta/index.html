@@ -1102,6 +1102,7 @@ function setRead(stream, day, read, then) {
   const d = findDay(stream, day);
   if (d) { d.read = read; if (read) d.place = null; }
   if (read) place.forget(stream, String(day));
+  readNow.days.set(stream + '|' + String(day), read);
   recount();
   if (state.view === 'day') { paintReadToggle(); if (isSplit()) drawToday(); }
   else if (state.view === 'today') drawToday();
@@ -1323,6 +1324,18 @@ const data = (() => {
 const itemsSig = items => items.map(i => i.key + (i.saved ? '*' : '')).join('|');
 const savedNow = new Map();
 const applySaves = items => { items.forEach(i => { if (savedNow.has(i.key)) i.saved = savedNow.get(i.key); }); return items; };
+// Read marks made on this device in this session. A list loaded in the background
+// can answer from before the mark reached the script, so it gets these on top.
+const readNow = { days: new Map(), arts: new Map() };
+const applyDayReads = home => {
+  (home.days || []).forEach(d => { const r = readNow.days.get(d.stream + '|' + d.day); if (r !== undefined) { d.read = r; if (r) d.place = null; } });
+  (home.streams || []).forEach(s => { s.unread = home.days.filter(d => d.stream === s.id && !d.read).length; });
+  return home;
+};
+const applyArtReads = list => {
+  list.forEach(a => { const r = readNow.arts.get(a.key); if (r) { a.read = r.read; a.readAt = r.readAt; } });
+  return list;
+};
 
 /** Loads the newest unread days in the background so they open instantly. */
 function prefetch(days) {
@@ -1424,6 +1437,7 @@ function saveArts() { if (state.arts) store.set('arts', JSON.stringify(state.art
 function loadArts(then, quiet) {
   rpc('apiArticles', [BOOT.key], res => {
     savedNow.forEach((on, key) => { const a = res.articles.find(x => x.key === key); if (a) a.saved = on; });
+    applyArtReads(res.articles);
     state.arts = res;
     saveArts();
     if (state.home) state.home.articlesUnread = res.articles.filter(a => !a.read).length;
@@ -1622,6 +1636,7 @@ function articleRow(a) {
 function setArtRead(a, read) {
   const was = { read: a.read, readAt: a.readAt };
   a.read = read; a.readAt = read ? new Date().toISOString() : '';
+  readNow.arts.set(a.key, { read: a.read, readAt: a.readAt });
   if (state.art && state.art.key === a.key && state.art !== a) { state.art.read = a.read; state.art.readAt = a.readAt; }
   saveArts();
   if (state.home) state.home.articlesUnread = state.arts ? state.arts.articles.filter(x => !x.read).length : 0;
@@ -1630,6 +1645,7 @@ function setArtRead(a, read) {
   paintArtHeader();
   if (state.artExtra.has(a.key) && !(state.arts && state.arts.articles.includes(a))) return;   // not in the list (an old saved one)
   rpc('apiSetArticleRead', [BOOT.key, a.key, read], null, err => {
+    readNow.arts.delete(a.key);
     a.read = was.read; a.readAt = was.readAt; saveArts(); paintBadge(); drawArticles(); paintArtHeader();
     alert('Couldn\'t update: ' + err.message);
   });
@@ -1769,7 +1785,8 @@ function showArticle(key, how) {
 /** Loads the text of the newest unread articles in the background so they open instantly. */
 function prefetchTexts() {
   if (!state.arts) return;
-  data.keep(new Set(state.arts.articles.map(a => 'tx2:' + a.key)), 'tx2:');
+  // Keep copies for the list, and for stream and saved articles opened this session.
+  data.keep(new Set(state.arts.articles.map(a => 'tx2:' + a.key).concat(Array.from(state.artExtra.keys(), k => 'tx2:' + k))), 'tx2:');
   const todo = state.arts.articles.filter(a => !a.read && a.text === 'ok').slice(0, 5);
   (function next() {
     const a = todo.shift();
@@ -2841,7 +2858,7 @@ window.addEventListener('resize', setHH);
 let loadedAt = 0;
 function loadHome(then, quiet) {
   rpc('apiHome', [BOOT.key], home => {
-    state.home = home; loadedAt = Date.now();
+    state.home = applyDayReads(home); loadedAt = Date.now();
     if (state.arts) home.articlesUnread = state.arts.articles.filter(a => !a.read).length;
     store.set('home', JSON.stringify(home));
     paintBadge();
